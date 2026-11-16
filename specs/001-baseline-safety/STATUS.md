@@ -59,6 +59,25 @@ All checks passed!
 
 Ruff was scoped to changed Python files and standard correctness rules; existing files were not reformatted.
 
+## TASK-001-02 / REQ-001-02: publisher disabled
+
+Removed the legacy planning and Meta publishing implementation from `run_instagram_posts`. Every supported invocation now raises a clear `CommandError` before database access or network activity. The WSL cron entry was removed earlier with owner approval; `crontab -l` was verified empty.
+
+Test-first evidence:
+
+```text
+Before implementation: python -m pytest tests/test_instagram_safety.py -q
+4 failed because the command returned successfully (expected red result).
+
+After implementation: python -m pytest tests/test_instagram_safety.py -q
+4 passed
+
+ruff check --select E4,E7,E9,F lumacrawl/management/commands/run_instagram_posts.py tests/test_instagram_safety.py
+All checks passed!
+```
+
+The test covers no arguments, `--plan`, `--publish`, and `--publish --dry-run`, and asserts that no HTTP POST occurs. AC-001-02 is passing for the command and cron.
+
 ### Active database application (owner approved 2026-11-16)
 
 The owner explicitly approved applying migration 0006 to the active SQLite database. The durable pre-migration backup is `C:\Users\farha\Documents\LumaCrawlerBackups\luma_crawler_20261116T055727Z.sqlite3`.
