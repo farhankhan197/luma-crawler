@@ -1,0 +1,8 @@
+{% extends "accounts/base.html" %}
+{% block breadcrumb %}Sign in{% endblock %}
+{% block title %}Sign in · Luma{% endblock %}
+{% block content %}
+<section class="card"><h1>Sign in</h1>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Sign in</button></form>
+<p>Access is by invitation only.</p></section>
+{% endblock %}

@@ -1,0 +1,6 @@
+{% extends "accounts/base.html" %}
+{% block breadcrumb %}My account{% endblock %}
+{% block title %}My account · Luma{% endblock %}
+{% block content %}<h1>My account</h1><section class="card"><h2>Change password</h2><form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Change password</button></form></section>
+<section class="card"><h2>Two-factor authentication</h2>{% if two_factor and two_factor.totp_confirmed %}<p>Enabled</p>{% else %}<p>Not enabled</p><a href="{% url 'accounts:totp_setup' %}">Set up two-factor authentication</a>{% endif %}</section>
+<section class="card"><h2>Active sessions</h2><ul>{% for session in sessions %}<li>{% if session.current %}This session{% else %}Other session{% endif %} — expires {{ session.expire_date }}</li>{% empty %}<li>No active sessions found.</li>{% endfor %}</ul></section>{% endblock %}

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Luma platform{% endblock %}</title>
+  <style>
+    :root { color-scheme: light; font: 16px/1.5 system-ui, sans-serif; color: #17233b; background: #f5f7fb; }
+    body { margin: 0; }
+    header { background: #162f6a; color: white; padding: 1rem max(1rem, calc((100vw - 72rem)/2)); }
+    header a { color: white; }
+    .badge { border: 1px solid #d8bd69; border-radius: 1rem; padding: .1rem .6rem; color: #fff4c5; margin-left: .5rem; }
+    .shell { max-width: 72rem; margin: 1.5rem auto; padding: 0 1rem; display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: 1.5rem; }
+    aside, main { min-width: 0; }
+    aside { background: white; border-radius: .5rem; padding: 1rem; align-self: start; box-shadow: 0 1px 4px #12264a18; }
+    aside nav a { display: block; padding: .35rem .5rem; border-radius: .25rem; }
+    aside nav a:hover, aside nav a:focus { background: #eaf0fa; }
+    .nav-group { font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #56647e; margin: 1rem .5rem .25rem; }
+    .identity { border-top: 1px solid #d9deea; margin-top: 1rem; padding-top: 1rem; overflow-wrap: anywhere; }
+    main { padding: 0 .25rem; }
+    .breadcrumb { color: #56647e; font-size: .9rem; }
+    .card { background: white; padding: 1.25rem; border-radius: .5rem; margin: 1rem 0; box-shadow: 0 1px 4px #12264a18; }
+    label { display: block; margin: .8rem 0 .25rem; font-weight: 600; }
+    input, select, button { font: inherit; max-width: 100%; padding: .55rem; }
+    button { cursor: pointer; background: #162f6a; color: white; border: 0; border-radius: .25rem; margin-top: .75rem; }
+    .errorlist, .error { color: #9c1c27; }
+    .success { color: #155b35; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: .5rem; border-bottom: 1px solid #d9deea; }
+    @media (max-width: 700px) {
+      .shell { grid-template-columns: 1fr; margin: 1rem auto; }
+      aside nav { display: flex; flex-wrap: wrap; gap: .25rem; }
+      aside nav a { display: inline-block; }
+      .nav-group { flex-basis: 100%; }
+    }
+  </style>
+</head>
+<body>
+<header>
+  <strong>Luma platform</strong>
+  <span class="badge">{% if selected_page %}{{ selected_page.2|title }}{% else %}Practice{% endif %}</span>
+</header>
+<div class="shell">
+  {% if request.user.is_authenticated %}
+  <aside aria-label="Platform navigation">
+    <nav aria-label="Main navigation">
+      <p class="nav-group">Workspace</p>
+      <a href="{% url 'accounts:home' %}">Home</a>
+      {% if is_platform_admin or can_view_audit_log %}
+      <p class="nav-group">Administration</p>
+      {% if is_platform_admin %}<a href="{% url 'accounts:users' %}">Users</a>{% endif %}
+      {% if can_view_audit_log %}<a href="{% url 'accounts:audit_log' %}">Audit log</a>{% endif %}
+      {% endif %}
+      <p class="nav-group">Account</p>
+      <a href="{% url 'accounts:my_account' %}">My account</a>
+    </nav>
+    <form method="get" action="{% url 'accounts:home' %}" aria-label="Page switcher">
+      <label for="page-switcher">Page</label>
+      <select name="page" id="page-switcher" onchange="this.form.submit()">
+        {% if is_platform_admin %}<option value="">All pages</option>{% endif %}
+        {% for page in switcher_pages %}<option value="{{ page.0 }}" {% if selected_page and selected_page.0 == page.0 %}selected{% endif %}>{{ page.1 }}</option>{% endfor %}
+      </select>
+    </form>
+    <div class="identity">
+      <p>Signed in as <strong>{{ request.user.username }}</strong></p>
+      <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button type="submit">Sign out</button></form>
+    </div>
+  </aside>
+  {% endif %}
+  <main>
+    {% if request.user.is_authenticated %}<nav class="breadcrumb" aria-label="Breadcrumb"><a href="{% url 'accounts:home' %}">Home</a>{% if request.path != '/' %} / {% block breadcrumb %}Platform{% endblock %}{% endif %}</nav>{% endif %}
+    {% for message in messages %}<p class="{{ message.tags }}" role="status">{{ message }}</p>{% endfor %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+</body>
+</html>

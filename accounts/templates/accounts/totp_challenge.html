@@ -1,0 +1,4 @@
+{% extends "accounts/base.html" %}
+{% block breadcrumb %}Verify sign-in{% endblock %}
+{% block title %}Verify sign-in · Luma{% endblock %}
+{% block content %}<section class="card"><h1>Verify your sign-in</h1><p>Enter a current authenticator code or an unused recovery code.</p><form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Continue</button></form></section>{% endblock %}

@@ -1,0 +1,4 @@
+{% extends "accounts/base.html" %}
+{% block breadcrumb %}Two-factor authentication{% endblock %}
+{% block title %}Set up two-factor authentication · Luma{% endblock %}
+{% block content %}<section class="card"><h1>Set up two-factor authentication</h1>{% if enabled %}<p>Two-factor authentication is already enabled. The setup secret is hidden after enrollment.</p>{% else %}<p>Add this account in your authenticator app with the key below, then enter its current code.</p><p><strong>Setup key:</strong> <code>{{ secret }}</code></p><p><strong>Authenticator URI:</strong> <code>{{ uri }}</code></p><form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Verify and enable</button></form>{% endif %}{% if recovery_codes %}<h2>Save these recovery codes</h2><p>Each code works once. They will not be shown again.</p><ul>{% for code in recovery_codes %}<li><code>{{ code }}</code></li>{% endfor %}</ul>{% endif %}</section>{% endblock %}
