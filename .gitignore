@@ -1,0 +1,22 @@
+# Credentials and local database files
+.env
+*.sqlite3
+*.sqlite3-*
+
+# Generated exports, crawl logs, and generated crawl snapshots
+exports/
+logs/
+*.log
+events_exported.*
+events_sample.*
+sitemap_seeds.txt
+
+# Python caches and virtual environments
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/
+venv/
+env/

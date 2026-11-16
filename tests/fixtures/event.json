@@ -1,0 +1,1252 @@
+{
+  "props": {
+    "initialUserData": null,
+    "randomSeed": 0.6334704861249845,
+    "countryCode": "IN",
+    "latitude": "28.65195",
+    "longitude": "77.23149",
+    "initialLocale": null,
+    "initialMessages": null,
+    "squarePreview": false,
+    "pageProps": {
+      "initialData": {
+        "kind": "event",
+        "data": {
+          "api_id": "evt-9fbQNrSrF546MzC",
+          "accepts_usdc_for_usd": false,
+          "calendar": {
+            "access_level": "public",
+            "api_id": "cal-MBz4g0CzV7LVqFv",
+            "avatar_url": "https://cdn.lu.ma/avatars-default/community_avatar_20.png",
+            "coordinate": null,
+            "cover_image_url": null,
+            "description_short": null,
+            "end_date": null,
+            "event_submission_restriction": "open",
+            "google_measurement_id": null,
+            "instagram_handle": null,
+            "is_blocked": false,
+            "is_verified": false,
+            "launch_status": "launched",
+            "linkedin_handle": null,
+            "location": null,
+            "luma_plan": "free",
+            "luma_plus_active": false,
+            "meta_pixel_id": null,
+            "name": "Personal",
+            "personal_user_api_id": "usr-fixture-host",
+            "refund_policy": null,
+            "sends_unlocked_at": "2026-02-23T08:37:36.403Z",
+            "slug": null,
+            "social_image_url": null,
+            "start_date": null,
+            "stripe_account_id": null,
+            "tax_config": null,
+            "tiktok_handle": null,
+            "tint_color": "#F31A7C",
+            "track_meta_ads_from_luma": false,
+            "twitter_handle": null,
+            "website": null,
+            "youtube_handle": null,
+            "is_personal": true,
+            "personal_user": {
+              "api_id": "usr-fixture-host",
+              "avatar_url": null,
+              "bio_short": "",
+              "first_name": "Sample",
+              "last_name": "Host",
+              "instagram_handle": null,
+              "is_verified": false,
+              "linkedin_handle": null,
+              "name": "Sample Event Host",
+              "tiktok_handle": null,
+              "timezone": "Asia/Manila",
+              "twitter_handle": null,
+              "username": "fixture-host",
+              "website": null,
+              "youtube_handle": null
+            },
+            "timezone": null,
+            "charges_enabled": null,
+            "payment_methods": []
+          },
+          "meta_pixel_id": null,
+          "coupon": null,
+          "google_measurement_id": null,
+          "contact_host_via_chat": false,
+          "contact_host_thread": null,
+          "stripe_account_id": null,
+          "payment_methods": [],
+          "tax_config": null,
+          "event": {
+            "api_id": "evt-9fbQNrSrF546MzC",
+            "calendar_api_id": "cal-MBz4g0CzV7LVqFv",
+            "cover_url": "https://images.lumacdn.com/uploads/nt/a1b14e83-c06c-4840-a7b3-098153c2b94c.png",
+            "end_at": "2026-11-28T10:00:00.000Z",
+            "event_type": "independent",
+            "hide_rsvp": false,
+            "location_type": "offline",
+            "name": "Physical AI Hackathon Malaysia 2026",
+            "one_to_one": true,
+            "recurrence_id": null,
+            "show_guest_list": true,
+            "social_image_url": "https://images.lumacdn.com/event-social/gk/3eb57515-25ca-4847-aa57-7039e89a1cb1.png",
+            "start_at": "2026-11-28T01:30:00.000Z",
+            "timezone": "Asia/Kuala_Lumpur",
+            "url": "wui8rm7g",
+            "user_api_id": "usr-fixture-host",
+            "visibility": "public",
+            "virtual_info": {
+              "has_access": false
+            },
+            "geo_address_info": {
+              "mode": "obfuscated",
+              "city": "Kuala Lumpur",
+              "city_state": "Kuala Lumpur, Malaysia",
+              "sublocality": "Mid Valley City",
+              "country": "Malaysia",
+              "country_code": "MY",
+              "region": "Wilayah Persekutuan Kuala Lumpur",
+              "region_short": "Wilayah Persekutuan Kuala Lumpur"
+            },
+            "geo_address_visibility": "guests-only",
+            "coordinate": {
+              "latitude": 3.1188508044477437,
+              "longitude": 101.67486430337564
+            },
+            "waitlist_enabled": true,
+            "waitlist_status": "enabled"
+          },
+          "start_at": "2026-11-28T01:30:00.000Z",
+          "guest_data": {
+            "email": null,
+            "name": null,
+            "ticket_key": null,
+            "approval_status": null,
+            "proxy_key": null,
+            "event_tickets": [],
+            "payments": []
+          },
+          "custom_ticket_time": null,
+          "featured_guests": [],
+          "has_available_ticket_types": true,
+          "refund_policy": null,
+          "guest_count": 48,
+          "ticket_count": 48,
+          "hosts": [
+            {
+              "api_id": "usr-fixture-host",
+              "avatar_url": null,
+              "bio_short": "",
+              "first_name": "Sample",
+              "last_name": "Host",
+              "instagram_handle": null,
+              "is_verified": false,
+              "linkedin_handle": null,
+              "name": "Sample Event Host",
+              "tiktok_handle": null,
+              "timezone": "Asia/Kolkata",
+              "twitter_handle": null,
+              "username": "fixture-host",
+              "website": null,
+              "youtube_handle": null
+            },
+            {
+              "api_id": "usr-fixture-host",
+              "avatar_url": null,
+              "bio_short": "",
+              "first_name": "Sample",
+              "last_name": "Host",
+              "instagram_handle": null,
+              "is_verified": false,
+              "linkedin_handle": null,
+              "name": "Sample Event Host",
+              "tiktok_handle": null,
+              "timezone": "Asia/Manila",
+              "twitter_handle": null,
+              "username": "fixture-host",
+              "website": null,
+              "youtube_handle": null
+            },
+            {
+              "api_id": "usr-fixture-host",
+              "avatar_url": null,
+              "bio_short": "",
+              "first_name": "Sample",
+              "last_name": "Host",
+              "instagram_handle": null,
+              "is_verified": false,
+              "linkedin_handle": null,
+              "name": "Sample Event Host",
+              "tiktok_handle": null,
+              "timezone": "Asia/Shanghai",
+              "twitter_handle": null,
+              "username": "fixture-host",
+              "website": null,
+              "youtube_handle": null
+            },
+            {
+              "api_id": "usr-fixture-host",
+              "avatar_url": null,
+              "bio_short": "",
+              "first_name": "Sample",
+              "last_name": "Host",
+              "instagram_handle": null,
+              "is_verified": false,
+              "linkedin_handle": null,
+              "name": "Sample Event Host",
+              "tiktok_handle": null,
+              "timezone": "Asia/Singapore",
+              "twitter_handle": null,
+              "username": "fixture-host",
+              "website": null,
+              "youtube_handle": null
+            },
+            {
+              "api_id": "usr-fixture-host",
+              "avatar_url": null,
+              "bio_short": "",
+              "first_name": "Sample",
+              "last_name": "Host",
+              "instagram_handle": null,
+              "is_verified": false,
+              "linkedin_handle": null,
+              "name": "Sample Event Host",
+              "tiktok_handle": null,
+              "timezone": "Asia/Kuala_Lumpur",
+              "twitter_handle": null,
+              "username": "fixture-host",
+              "website": null,
+              "youtube_handle": null
+            },
+            {
+              "api_id": "usr-fixture-host",
+              "avatar_url": null,
+              "bio_short": "",
+              "first_name": "Sample",
+              "last_name": "Host",
+              "instagram_handle": null,
+              "is_verified": false,
+              "linkedin_handle": null,
+              "name": "Sample Event Host",
+              "tiktok_handle": null,
+              "timezone": "Asia/Kuala_Lumpur",
+              "twitter_handle": null,
+              "username": "fixture-host",
+              "website": null,
+              "youtube_handle": null
+            }
+          ],
+          "referred_by": null,
+          "cover_image": {
+            "colors": [
+              "#070808",
+              "#69bdea",
+              "#f1f2f3",
+              "#d3251f"
+            ],
+            "palette": {
+              "neutral": [
+                {
+                  "color": "#070808",
+                  "percentage": 33.96
+                },
+                {
+                  "color": "#f1f2f3",
+                  "percentage": 5.26
+                }
+              ],
+              "vibrant": [
+                {
+                  "color": "#69bdea",
+                  "percentage": 9.1
+                },
+                {
+                  "color": "#d3251f",
+                  "percentage": 0.11
+                }
+              ]
+            }
+          },
+          "cover_video": null,
+          "social_image": {
+            "cdn_url": "https://images.lumacdn.com/event-social/gk/3eb57515-25ca-4847-aa57-7039e89a1cb1.png",
+            "width": 1200,
+            "height": 630,
+            "mime_type": "image/png"
+          },
+          "social_video": null,
+          "sessions": [],
+          "ticket_types": [
+            {
+              "api_id": "ttype-PJezxND5x4gSdA0",
+              "cents": null,
+              "currency": null,
+              "description": "",
+              "end_at": null,
+              "ethereum_token_requirements": [],
+              "event_api_id": "evt-9fbQNrSrF546MzC",
+              "is_flexible": false,
+              "is_hidden": false,
+              "max_capacity": null,
+              "max_per_guest": null,
+              "membership_restriction": null,
+              "min_cents": null,
+              "position": "8",
+              "name": "Standard",
+              "require_approval": true,
+              "start_at": null,
+              "time_window_name_format": null,
+              "timezone": null,
+              "tint_color": null,
+              "type": "free",
+              "valid_end_at": null,
+              "valid_start_at": null,
+              "num_tickets_registered": 48,
+              "num_guests": 48,
+              "spots_remaining": null,
+              "is_disabled": false
+            }
+          ],
+          "featured_infos": [
+            {
+              "type": "discover",
+              "avatar_url": "https://images.lumacdn.com/discovery/kl-icon.png",
+              "tint_color": "#9936a3",
+              "name": "Kuala Lumpur",
+              "api_id": "discplace-O15L1VZiYe0GYGm",
+              "name_raw": "Kuala Lumpur",
+              "path": "/kuala-lumpur"
+            },
+            {
+              "type": "calendar",
+              "avatar_url": "https://images.lumacdn.com/calendars/2q/e81d622b-f6af-4c1c-bd85-f9d06ce1d204.jpg",
+              "name": "AISEA - Community Calendar",
+              "path": "/ai-sea",
+              "calendar_api_id": "cal-DqBTiRhIzzmBhcU",
+              "calendar_type": "calendar_discover"
+            }
+          ],
+          "categories": [
+            {
+              "api_id": "cat-ai",
+              "description": "Join a hackathon, learn about LLMs and prompt engineering, or connect with other AI practitioners.",
+              "event_count": 3824,
+              "hero_image_desktop_url": "https://images.lumacdn.com/uploads/42/5719a861-c421-4624-a9dc-8b8b73e3cf57.png",
+              "icon_url": "https://images.lumacdn.com/uploads/0z/c1143c0e-a2ab-4434-b82b-80b0ba3ec2f0.png",
+              "name": "AI",
+              "page_title": "AI Events",
+              "simple_icon_url": "https://images.lumacdn.com/uploads/2g/4121b0fa-bd9e-4a50-ad85-cf0000b6d919.png",
+              "slug": "ai",
+              "social_image_url": "https://images.lumacdn.com/uploads/c1/486065e1-2511-4577-a0e0-5eb683d38a3d.png",
+              "subscriber_count": 113646,
+              "tint_color": "#D96D9B"
+            }
+          ],
+          "ticket_info": {
+            "price": null,
+            "is_free": true,
+            "max_price": null,
+            "is_sold_out": false,
+            "spots_remaining": 102,
+            "is_near_capacity": false,
+            "require_approval": true
+          },
+          "registration_availability": "open",
+          "subscribed_to_calendar": false,
+          "event_invite": null,
+          "manager_info": null,
+          "guest_info": null,
+          "host_info": null,
+          "sold_out": false,
+          "locale": "en",
+          "theme_meta": {
+            "theme": "legacy"
+          },
+          "ticket_transfer_enabled": false,
+          "tint_color": "#070808",
+          "can_register_for_multiple_tickets": false,
+          "font_title": "snpro",
+          "description_mirror": {
+            "type": "doc",
+            "content": [
+              {
+                "type": "heading",
+                "attrs": {
+                  "level": 2
+                },
+                "content": [
+                  {
+                    "text": "About the Event",
+                    "type": "text"
+                  }
+                ]
+              },
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "text": "AI is moving beyond screens and into the physical world.",
+                    "type": "text",
+                    "marks": [
+                      {
+                        "type": "bold"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "text": "Physical AI Hackathon Malaysia 2026",
+                    "type": "text",
+                    "marks": [
+                      {
+                        "type": "bold"
+                      }
+                    ]
+                  },
+                  {
+                    "text": ", powered by Agora, brings together developers, engineers, AI enthusiasts, and innovators to build real-world applications combining ",
+                    "type": "text"
+                  },
+                  {
+                    "text": "Conversational AI with hardware.",
+                    "type": "text",
+                    "marks": [
+                      {
+                        "type": "bold"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "heading",
+                "attrs": {
+                  "level": 2
+                },
+                "content": [
+                  {
+                    "text": "What You’ll Build",
+                    "type": "text",
+                    "marks": [
+                      {
+                        "type": "bold"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "text": "Agora",
+                    "type": "text",
+                    "marks": [
+                      {
+                        "type": "link",
+                        "attrs": {
+                          "href": "https://www.agora.io/"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "text": " is partnering with ",
+                    "type": "text"
+                  },
+                  {
+                    "text": "Espressif Systems",
+                    "type": "text",
+                    "marks": [
+                      {
+                        "type": "link",
+                        "attrs": {
+                          "href": "https://www.espressif.com/"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "text": " to bring the newly released ESP-Mosaico device to the hackathon, so you can explore Physical AI through voice. You’ll work on sponsored challenges and problem statements.",
+                    "type": "text"
+                  }
+                ]
+              },
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "text": "Up to ",
+                    "type": "text"
+                  },
+                  {
+                    "text": "40",
+                    "type": "text",
+                    "marks": [
+                      {
+                        "type": "bold"
+                      }
+                    ]
+                  },
+                  {
+                    "text": " development kits will be available on-site for use during the event and can also be purchased on the spot.",
+                    "type": "text"
+                  }
+                ]
+              },
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "text": "Learn more about ESP-Mosaico: ",
+                    "type": "text"
+                  },
+                  {
+                    "text": "https://mosaico.ai/en",
+                    "type": "text",
+                    "marks": [
+                      {
+                        "type": "link",
+                        "attrs": {
+                          "href": "https://mosaico.ai/en"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "image",
+                "attrs": {
+                  "alt": null,
+                  "src": "https://images.lumacdn.com/uploads/me/22e746b6-234a-4f50-8d01-0a5548711a8f.jpeg",
+                  "width": 2880,
+                  "height": 2880,
+                  "image_id": "https://store.mosaico.ai/cdn/shop/files/Vision_Combo_Kit.jpg?v=1792487968&width=3840-dxhguj4eyp",
+                  "mime_type": "image/jpeg",
+                  "uploaded_at": "2026-10-27T11:37:04.385+08:00",
+                  "is_uploading": false,
+                  "resize_width": null
+                }
+              },
+              {
+                "type": "heading",
+                "attrs": {
+                  "level": 2
+                },
+                "content": [
+                  {
+                    "text": " Who Should Join",
+                    "type": "text"
+                  }
+                ]
+              },
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "text": "Anyone with an idea. Today’s AI coding tools are powerful enough to turn your ideas into working hardware.",
+                    "type": "text"
+                  }
+                ]
+              },
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "text": "A hands-on workshop will cover the basics, so no prior hardware experience is needed.",
+                    "type": "text"
+                  }
+                ]
+              },
+              {
+                "type": "heading",
+                "attrs": {
+                  "level": 2
+                },
+                "content": [
+                  {
+                    "text": "📌Event Details",
+                    "type": "text"
+                  }
+                ]
+              },
+              {
+                "type": "bullet_list",
+                "content": [
+                  {
+                    "type": "list_item",
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "text": "📍 ",
+                            "type": "text"
+                          },
+                          {
+                            "text": "Location:",
+                            "type": "text",
+                            "marks": [
+                              {
+                                "type": "bold"
+                              }
+                            ]
+                          },
+                          {
+                            "text": " Kuala Lumpur, Malaysia (venue to be announced)",
+                            "type": "text"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "list_item",
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "text": "📅 ",
+                            "type": "text"
+                          },
+                          {
+                            "text": "Date: ",
+                            "type": "text",
+                            "marks": [
+                              {
+                                "type": "bold"
+                              }
+                            ]
+                          },
+                          {
+                            "text": "November 28, 2026 (Saturday)",
+                            "type": "text"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "list_item",
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "text": "🕘 ",
+                            "type": "text"
+                          },
+                          {
+                            "text": "Time:",
+                            "type": "text",
+                            "marks": [
+                              {
+                                "type": "bold"
+                              }
+                            ]
+                          },
+                          {
+                            "text": " 9:00 AM – 6:00 PM",
+                            "type": "text"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "list_item",
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "text": "👥 ",
+                            "type": "text"
+                          },
+                          {
+                            "text": "Format: Teams of 2-4",
+                            "type": "text",
+                            "marks": [
+                              {
+                                "type": "bold"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "list_item",
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "text": "🏆 ",
+                            "type": "text"
+                          },
+                          {
+                            "text": "Prizes:",
+                            "type": "text",
+                            "marks": [
+                              {
+                                "type": "bold"
+                              }
+                            ]
+                          },
+                          {
+                            "text": " To be announced",
+                            "type": "text"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "list_item",
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "text": "🍽️ Food and drinks will be available. 🥤",
+                            "type": "text"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "heading",
+                "attrs": {
+                  "level": 2
+                },
+                "content": [
+                  {
+                    "text": "🗓️ ",
+                    "type": "text"
+                  },
+                  {
+                    "text": "Schedule",
+                    "type": "text",
+                    "marks": [
+                      {
+                        "type": "bold"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "bullet_list",
+                "content": [
+                  {
+                    "type": "list_item",
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "text": "9:00 AM – 9:30 AM: Check-in",
+                            "type": "text"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "list_item",
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "text": "9:30 AM – 9:45 AM: Opening and briefing",
+                            "type": "text"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "list_item",
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "text": "9:45 AM – 10:00 AM: Tech talks from partners",
+                            "type": "text"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "list_item",
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "text": "10:00 AM – 12:00 PM: Hands-on workshop",
+                            "type": "text"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "list_item",
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "text": "12:00 PM – 12:30 PM: Lunch break",
+                            "type": "text"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "list_item",
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "text": "12:30 PM – 4:30 PM: Build time",
+                            "type": "text"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "list_item",
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "text": "4:30 PM – 4:45 PM: Project submission",
+                            "type": "text"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "list_item",
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "text": "4:45 PM – 5:30 PM: Judging",
+                            "type": "text"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "list_item",
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "text": "5:30 PM – 6:00 PM: Dinner and networking",
+                            "type": "text"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "heading",
+                "attrs": {
+                  "level": 1
+                },
+                "content": [
+                  {
+                    "text": "Get Ready to Build!",
+                    "type": "text",
+                    "marks": [
+                      {
+                        "type": "bold"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "text": "Bring your laptop, your ideas and your passion for building. Please make sure your laptop can connect to the internet.",
+                    "type": "text"
+                  }
+                ]
+              },
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "text": "Before the event, registered participants will be invited to a group channel where we’ll share preparation materials.",
+                    "type": "text"
+                  }
+                ]
+              },
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "text": "❗ ",
+                    "type": "text"
+                  },
+                  {
+                    "text": "Every team member must register individually.",
+                    "type": "text",
+                    "marks": [
+                      {
+                        "type": "bold"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "text": "Spots are limited. Register now and join Malaysia’s Physical AI builder community!",
+                    "type": "text"
+                  }
+                ]
+              },
+              {
+                "type": "horizontal_rule"
+              },
+              {
+                "type": "heading",
+                "attrs": {
+                  "level": 1
+                },
+                "content": [
+                  {
+                    "text": " About Agora",
+                    "type": "text"
+                  }
+                ]
+              },
+              {
+                "type": "image",
+                "attrs": {
+                  "alt": null,
+                  "src": "https://images.lumacdn.com/editor-images/y4/c0fd49e6-9960-410a-86e9-9bb874cf3150.png",
+                  "width": 1966,
+                  "height": 978,
+                  "image_id": "local-upload-blob:https://luma.com/cb92d263-abfd-423e-8795-51feedbcf8b9",
+                  "mime_type": null,
+                  "uploaded_at": "2026-02-18T18:27:43.744+08:00",
+                  "is_uploading": false,
+                  "resize_width": null
+                }
+              },
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "text": "Agora provides real-time engagement technology that enables developers to build interactive voice, video, and Conversational AI experiences.",
+                    "type": "text"
+                  }
+                ]
+              },
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "text": "Agora Conversational AI helps you build real-time voice experiences faster, with the core components needed for speech-driven interactions in a single workflow. For hackathon teams, this makes it easier to prototype voice agents, assistants, and interactive AI applications with less setup and more focus on the product experience.",
+                    "type": "text"
+                  }
+                ]
+              },
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "text": "Join us and build the ",
+                    "type": "text"
+                  },
+                  {
+                    "text": "future of voice",
+                    "type": "text",
+                    "marks": [
+                      {
+                        "type": "bold"
+                      }
+                    ]
+                  },
+                  {
+                    "text": "!",
+                    "type": "text"
+                  }
+                ]
+              },
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "text": "Learn more: ",
+                    "type": "text"
+                  },
+                  {
+                    "text": "https://www.agora.io/",
+                    "type": "text",
+                    "marks": [
+                      {
+                        "type": "link",
+                        "attrs": {
+                          "href": "https://www.agora.io/"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "horizontal_rule"
+              },
+              {
+                "type": "heading",
+                "attrs": {
+                  "level": 2
+                },
+                "content": [
+                  {
+                    "text": "🥂 Partners",
+                    "type": "text",
+                    "marks": [
+                      {
+                        "type": "bold"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "image",
+                "attrs": {
+                  "alt": null,
+                  "src": "https://images.lumacdn.com/uploads/jg/02ce3328-0975-48a2-9500-5112515d17f6.png",
+                  "width": 2654,
+                  "height": 1448,
+                  "image_id": "local-upload-blob:https://luma.com/3e04f990-c33f-4be6-9676-d562baff58ca",
+                  "mime_type": "image/png",
+                  "uploaded_at": "2026-10-26T19:59:03.277+08:00",
+                  "is_uploading": false,
+                  "resize_width": null
+                }
+              },
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "text": "Espressif Systems",
+                    "type": "text",
+                    "marks": [
+                      {
+                        "type": "link",
+                        "attrs": {
+                          "href": "https://www.espressif.com/"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "text": " is a global semiconductor innovator developing wireless connectivity, IoT, and edge AI solutions. Through its open-source technologies and developer ecosystem, Espressif empowers innovators to build intelligent, connected devices.",
+                    "type": "text"
+                  }
+                ]
+              },
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "text": "ESP-Mosaico",
+                    "type": "text",
+                    "marks": [
+                      {
+                        "type": "link",
+                        "attrs": {
+                          "href": "https://store.mosaico.ai/"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "text": " — A Modicum of Effort, a World of Possibilities.",
+                    "type": "text"
+                  }
+                ]
+              },
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "text": "Built for coding agents, ESP-Mosaico is a modular development board powered by the ESP32-S31 SoC. With Chat Coding and Vibe Coding, developers can use natural language and AI agents to build, test, and iterate directly on hardware. Unlock new capabilities by expanding ESP-Mosaico with modular hardware add-ons or combining multiple ESP-Mosaico devices in any arrangement.",
+                    "type": "text"
+                  }
+                ]
+              },
+              {
+                "type": "image",
+                "attrs": {
+                  "alt": null,
+                  "src": "https://images.lumacdn.com/uploads/j8/2e19012d-b464-4e45-b641-f9487001816b.png",
+                  "width": 1966,
+                  "height": 978,
+                  "image_id": "local-upload-blob:https://luma.com/fcc7d847-dea2-4634-8445-6a3b79f88c56",
+                  "mime_type": "image/png",
+                  "uploaded_at": "2026-10-26T23:59:56.921+08:00",
+                  "is_uploading": false,
+                  "resize_width": null
+                }
+              },
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "text": "GEMOK (Association of Giving, Essentials, Meals and Opportunities for Kindness) is a Malaysia-based non-governmental organization (NGO) dedicated to supporting underserved communities through charitable initiatives, volunteer engagement, food assistance, and accessible healthcare services. The organization works with volunteers, professionals, and partners to improve community well-being and create meaningful opportunities for social impact.",
+                    "type": "text"
+                  }
+                ]
+              }
+            ]
+          },
+          "eth_address_requirement": null,
+          "faqs": null,
+          "name_requirement": "full-name",
+          "phone_number_requirement": "required",
+          "solana_address_requirement": null,
+          "registration_questions": [
+            {
+              "id": "vzj7oxk6",
+              "label": "Team Name (No Team Name = Invalid)",
+              "required": true,
+              "question_type": "text"
+            },
+            {
+              "id": "wyooery7",
+              "label": "What is your LinkedIn profile?",
+              "required": true,
+              "question_type": "linkedin"
+            },
+            {
+              "id": "tavsql59",
+              "label": "What company do you work for?",
+              "required": true,
+              "question_type": "company",
+              "job_title_label": "What is your job title?",
+              "collect_job_title": true
+            },
+            {
+              "id": "dxc1tgzt",
+              "label": "How would you rate your team’s experience with development, AI, and Voice AI?",
+              "options": [
+                "Beginner, has built small projects",
+                "Intermediate, has built medium-scale projects",
+                "Advanced, has professional experience"
+              ],
+              "required": true,
+              "question_type": "select"
+            },
+            {
+              "id": "yz4mstci",
+              "label": "Do you have any food restriction/allergy?",
+              "options": [
+                "Yes",
+                "No"
+              ],
+              "required": true,
+              "question_type": "select"
+            },
+            {
+              "id": "4oelvo0g",
+              "label": "If you have food restriction/allergy please specify.",
+              "required": false,
+              "question_type": "text"
+            },
+            {
+              "id": "ypptg22x",
+              "label": "Terms and Conditions",
+              "terms": {
+                "content": {
+                  "type": "doc",
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        {
+                          "text": "By registering for this hackathon, you confirm that you have read and agree to the Terms and Conditions, Privacy Notice, and Code of Conduct. You agree to follow all event rules and organizer instructions, and you acknowledge that photos and videos may be taken during the event and used for event recaps and promotion. You also confirm that your project submission will be your own work or will use properly licensed materials, and you consent to the collection and use of your registration details for event operations, updates, and coordination.",
+                          "type": "text"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "content_type": "text",
+                "require_review": true,
+                "collect_signature": true
+              },
+              "required": true,
+              "question_type": "terms"
+            }
+          ],
+          "prefilled_answers": {},
+          "is_flagged": false,
+          "is_managing_calendar_admin": false,
+          "show_unlock_code_option": false,
+          "has_multiple_ticket_types": false,
+          "membership_tiers": [],
+          "membership_info": null,
+          "waitlist_active": false,
+          "route": null,
+          "featured_city": {
+            "api_id": "discplace-O15L1VZiYe0GYGm",
+            "slug": "kuala-lumpur",
+            "name": "Kuala Lumpur"
+          }
+        }
+      }
+    }
+  },
+  "page": "/[...url]",
+  "query": {
+    "url": [
+      "wui8rm7g"
+    ]
+  },
+  "buildId": "_FZ7kzrWqS58VrzcO69uY",
+  "isFallback": false,
+  "isExperimentalCompile": false,
+  "gip": true,
+  "appGip": true,
+  "scriptLoader": []
+}

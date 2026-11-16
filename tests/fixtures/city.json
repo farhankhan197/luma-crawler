@@ -1,0 +1,34 @@
+{
+  "props": {
+    "pageProps": {
+      "city": {
+        "api_id": "city-nyc-pq71b",
+        "slug": "nyc",
+        "name": "New York"
+      },
+      "events": [
+        {
+          "event": {
+            "api_id": "evt-abc123def456",
+            "slug": "ai-summit-2026",
+            "name": "AI Summit 2026",
+            "url": "https://lu.ma/ai-summit-2026"
+          }
+        },
+        {
+          "event": {
+            "api_id": "evt-nyc-event-002",
+            "slug": "nyc-startup-night",
+            "name": "NYC Startup Night",
+            "url": "https://lu.ma/nyc-startup-night"
+          }
+        }
+      ]
+    }
+  },
+  "page": "/[slug]",
+  "query": {
+    "slug": "nyc"
+  },
+  "buildId": "fixture-build-id"
+}

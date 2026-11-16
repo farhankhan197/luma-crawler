@@ -1,0 +1,489 @@
+"""
+crawler/spiders/luma.py
+-----------------------
+Main Luma crawler spider.
+"""
+from __future__ import annotations
+import json
+import logging
+from datetime import timedelta
+
+import scrapy
+from django.db import models
+from scrapy import signals
+from scrapy.exceptions import CloseSpider, DontCloseSpider
+
+from crawler.items import EventItem, HostItem, FrontierItem
+from crawler.parsers.next_data import (
+    extract_next_data, extract_open_graph, extract_ld_json, extract_spark_description, observe_paths,
+)
+from crawler.parsers.event import parse_event
+from crawler.parsers.host import parse_host, parse_calendar
+from crawler.parsers.discover import parse_discover, parse_paginated_events_api, parse_city_page
+from crawler.urls import (
+    canonicalise, classify_page,
+    PAGE_KIND_DISCOVER, PAGE_KIND_CITY, PAGE_KIND_CATEGORY,
+    PAGE_KIND_EVENT, PAGE_KIND_HOST, PAGE_KIND_CALENDAR,
+    paginated_events_api_url, host_url,
+)
+from crawler.learning import (
+    observe_schema_paths, check_schema_drift, raise_parser_health_failure,
+    update_host_yield_score,
+    set_recrawl_after, log_saturation,
+)
+
+logger = logging.getLogger(__name__)
+
+EXPECTED_PATHS = {
+    # Real Luma structure (confirmed Nov 2026): all pages use initialData
+    PAGE_KIND_EVENT: ["props.pageProps.initialData", "props.pageProps.initialData.kind", "props.pageProps.initialData.data.api_id"],
+    PAGE_KIND_HOST: ["props.pageProps.initialData", "props.pageProps.initialData.user"],
+    PAGE_KIND_CALENDAR: ["props.pageProps.initialData", "props.pageProps.initialData.kind"],
+    PAGE_KIND_DISCOVER: ["props.pageProps.initialData", "props.pageProps.initialData.places"],
+    PAGE_KIND_CITY: ["props.pageProps.initialData", "props.pageProps.initialData.kind"],
+}
+
+
+class LumaSpider(scrapy.Spider):
+    name = "luma"
+    allowed_domains = ["luma.com", "lu.ma", "api.luma.com"]
+    custom_settings = {
+        "ROBOTSTXT_OBEY": True,
+    }
+
+    def __init__(
+        self,
+        max_depth=10,
+        max_pages=0,
+        city="",
+        only="",
+        dry_run=False,
+        crawl_run_id=None,
+        **kwargs,
+    ):
+        super().__init__(**kwargs)
+        self.max_depth = int(max_depth)
+        self.max_pages = int(max_pages)
+        self.city_filter = str(city)
+        self.only_filter = str(only)
+        self.dry_run = str(dry_run).lower() in ("true", "1", "yes")
+        self.crawl_run_id = int(crawl_run_id) if crawl_run_id else None
+        self._pages_fetched = 0
+        self._new_events = 0
+        self._new_hosts = 0
+
+    @classmethod
+    def from_crawler(cls, crawler, *args, **kwargs):
+        spider = super().from_crawler(crawler, *args, **kwargs)
+        crawler.signals.connect(spider.spider_idle, signal=signals.spider_idle)
+        crawler.signals.connect(spider.spider_closed, signal=signals.spider_closed)
+        return spider
+
+    def start_requests(self):
+        self._recover_stale_targets()
+        yield from self._claim_and_yield_batch()
+
+    def spider_idle(self, spider):
+        requests = list(self._claim_and_yield_batch())
+        if requests:
+            for req in requests:
+                self.crawler.engine.crawl(req)
+            raise DontCloseSpider
+        else:
+            logger.info("LumaSpider: frontier exhausted")
+            raise CloseSpider("frontier_exhausted")
+
+    def spider_closed(self, spider, reason):
+        self._finish_crawl_run()
+        logger.info(
+            "LumaSpider closed. reason=%s pages=%d events=%d hosts=%d",
+            reason, self._pages_fetched, self._new_events, self._new_hosts,
+        )
+
+    # ── Frontier management ────────────────────────────────────────────────
+
+    def _recover_stale_targets(self):
+        from django.conf import settings
+        from django.utils import timezone
+        from lumacrawl.models import CrawlTarget
+
+        threshold = int(getattr(settings, "STALE_THRESHOLD_MINUTES", 15))
+        cutoff = timezone.now() - timedelta(minutes=threshold)
+        count = CrawlTarget.objects.filter(
+            status=CrawlTarget.STATUS_IN_PROGRESS,
+            last_crawled_at__lt=cutoff,
+        ).update(status=CrawlTarget.STATUS_PENDING)
+        if count:
+            logger.info("Recovered %d stale in_progress targets", count)
+
+    def _claim_and_yield_batch(self):
+        from django.conf import settings
+        from django.utils import timezone
+        from lumacrawl.models import CrawlTarget
+
+        if self.max_pages and self._pages_fetched >= self.max_pages:
+            logger.info("max_pages=%d reached, stopping", self.max_pages)
+            return
+
+        batch_size = int(getattr(settings, "FRONTIER_BATCH_SIZE", 50))
+        now = timezone.now()
+
+        target_query = (
+            CrawlTarget.objects.filter(
+                status=CrawlTarget.STATUS_PENDING,
+            ).filter(
+                models.Q(next_attempt_at__isnull=True) | models.Q(next_attempt_at__lte=now)
+            ).filter(
+                ~models.Q(kind=CrawlTarget.KIND_EVENT) |
+                (
+                    models.Q(kind=CrawlTarget.KIND_EVENT) & (
+                        models.Q(country__iexact="IN") |
+                        models.Q(country__iexact="India") |
+                        models.Q(country__iexact="Bharat") |
+                        models.Q(country="भारत")
+                    )
+                )
+            ).filter(
+                ~models.Q(kind=CrawlTarget.KIND_SEED) |
+                models.Q(kind=CrawlTarget.KIND_SEED, url="https://luma.com/discover")
+            ).filter(
+                ~models.Q(kind=CrawlTarget.KIND_CITY) |
+                models.Q(kind=CrawlTarget.KIND_CITY, country__iexact="IN")
+            ).filter(
+                ~models.Q(kind=CrawlTarget.KIND_CATEGORY) |
+                models.Q(kind=CrawlTarget.KIND_CATEGORY, country__iexact="IN")
+            ).filter(
+                ~models.Q(kind=CrawlTarget.KIND_HOST) |
+                models.Q(kind=CrawlTarget.KIND_HOST, country__iexact="IN") |
+                models.Q(kind=CrawlTarget.KIND_HOST,
+                         discovered_from__kind=CrawlTarget.KIND_EVENT,
+                         discovered_from__country__iexact="IN")
+            ).order_by("-priority", "depth", "id")
+        )
+
+        if self.only_filter == "events":
+            target_query = target_query.filter(kind__in=(
+                CrawlTarget.KIND_EVENT, CrawlTarget.KIND_SEED, CrawlTarget.KIND_CITY,
+                CrawlTarget.KIND_CATEGORY,
+            ))
+        elif self.only_filter == "event_pages":
+            target_query = target_query.filter(
+                kind=CrawlTarget.KIND_EVENT,
+                url__startswith="https://",
+            )
+        elif self.only_filter == "hosts":
+            target_query = target_query.filter(kind__in=(
+                CrawlTarget.KIND_HOST, CrawlTarget.KIND_CALENDAR,
+            ))
+
+        targets = list(target_query[:batch_size])
+
+        if not targets:
+            return
+
+        ids = [t.id for t in targets]
+        CrawlTarget.objects.filter(id__in=ids).update(
+            status=CrawlTarget.STATUS_IN_PROGRESS,
+            last_crawled_at=now,
+        )
+
+        for target in targets:
+            if self.dry_run:
+                logger.info("[DRY RUN] Would fetch: %s", target.url)
+                CrawlTarget.objects.filter(id=target.id).update(status=CrawlTarget.STATUS_DONE)
+                continue
+
+            yield scrapy.Request(
+                url=target.url,
+                callback=self.parse,
+                errback=self.errback,
+                meta={
+                    "target_id": target.id,
+                    "target_kind": target.kind,
+                    "target_depth": target.depth,
+                    "target_url": target.url,
+                },
+            )
+
+    # ── Response routing ───────────────────────────────────────────────────
+
+    def parse(self, response):
+        self._pages_fetched += 1
+        log_saturation(self._pages_fetched, self._new_events, self._new_hosts)
+
+        canonical_url = canonicalise(response.url)
+        target_id = response.meta.get("target_id")
+        depth = response.meta.get("target_depth", 0)
+
+        self._mark_done(target_id, response.status, canonical_url)
+
+        # JSON API responses (from api.luma.com)
+        content_type = response.headers.get("Content-Type", b"").decode()
+        if "application/json" in content_type:
+            try:
+                api_data = json.loads(response.text)
+                yield from self._parse_paginated_api(response, api_data)
+            except json.JSONDecodeError:
+                logger.warning("Invalid JSON from %s", canonical_url)
+            return
+
+        # HTML pages — extract __NEXT_DATA__
+        next_data = extract_next_data(response.text)
+        page_kind = classify_page(next_data)
+
+        logger.info("parse: %s -> page_kind=%s depth=%d status=%d",
+                    canonical_url, page_kind, depth, response.status)
+
+        # Schema drift monitoring
+        paths = observe_paths(next_data)
+        observe_schema_paths(paths, page_kind)
+        expected = EXPECTED_PATHS.get(page_kind, [])
+        page_props = next_data.get("props", {}).get("pageProps", {})
+        if page_kind == PAGE_KIND_CITY and isinstance(page_props.get("initialEvents"), list):
+            expected = ["props.pageProps.place", "props.pageProps.initialEvents"]
+        if expected:
+            drifted = check_schema_drift(page_kind, expected)
+            if drifted:
+                raise_parser_health_failure(self, page_kind, drifted)
+                return
+
+        if page_kind == PAGE_KIND_DISCOVER:
+            yield from self._handle_discover(next_data, canonical_url, depth)
+        elif page_kind == PAGE_KIND_CITY:
+            yield from self._handle_city(next_data, canonical_url, depth)
+        elif page_kind == PAGE_KIND_CATEGORY:
+            yield from self._handle_category(next_data, canonical_url, depth)
+        elif page_kind == PAGE_KIND_EVENT:
+            yield from self._handle_event(response, next_data, canonical_url, depth)
+        elif page_kind == PAGE_KIND_HOST:
+            yield from self._handle_host(next_data, canonical_url, depth)
+        elif page_kind == PAGE_KIND_CALENDAR:
+            yield from self._handle_calendar(next_data, canonical_url, depth)
+        else:
+            logger.debug("Unknown page kind at %s — skipping", canonical_url)
+
+    def errback(self, failure):
+        request = failure.request
+        target_id = request.meta.get("target_id")
+        url = request.meta.get("target_url", request.url)
+        logger.warning("Request failed: %s — %s", url, failure.getErrorMessage())
+        self._schedule_retry(target_id, url)
+
+    # ── Page handlers ──────────────────────────────────────────────────────
+
+    def _handle_discover(self, next_data, url, depth):
+        data = parse_discover(next_data)
+        for event_stub in data.get("events", []):
+            yield from self._enqueue_event_stub(event_stub, url, depth + 1)
+        for city in data.get("cities", []):
+            if city.get("slug") and _is_india(city.get("country")):
+                yield FrontierItem(
+                    url=f"https://luma.com/{city['slug']}",
+                    kind="city", luma_id=city.get("api_id", ""),
+                    country=city.get("country", ""),
+                    priority=50, depth=depth + 1, discovered_from_url=url,
+                )
+                for cat in data.get("categories", []):
+                    if cat.get("slug"):
+                        yield FrontierItem(
+                            url=f"https://luma.com/discover/{city['slug']}/{cat['slug']}",
+                            kind="category", luma_id=cat.get("api_id", ""),
+                            country=city.get("country", ""),
+                            priority=45, depth=depth + 1, discovered_from_url=url,
+                        )
+
+    def _handle_city(self, next_data, url, depth):
+        data = parse_city_page(next_data)
+        for event_stub in data.get("events", []):
+            yield from self._enqueue_event_stub(event_stub, url, depth + 1)
+
+    def _handle_category(self, next_data, url, depth):
+        data = parse_discover(next_data)
+        for event_stub in data.get("events", []):
+            yield from self._enqueue_event_stub(event_stub, url, depth + 1)
+
+        page_props = next_data.get("props", {}).get("pageProps", {})
+        cat_page = page_props.get("categoryPage", {}) or {}
+        cat = cat_page.get("category", {}) or page_props.get("category", {}) or {}
+        cat_id = cat.get("api_id") or cat.get("id")
+        if cat_id:
+            place = page_props.get("place", {}) or {}
+            api_url = paginated_events_api_url(category_id=cat_id, city_id=place.get("api_id"))
+            yield scrapy.Request(
+                url=api_url,
+                callback=self.parse,
+                meta={"source_url": url, "depth": depth + 1},
+            )
+
+    def _handle_event(self, response, next_data, url, depth):
+        og = extract_open_graph(response.text)
+        ld = extract_ld_json(response.text)
+        description = extract_spark_description(response.text)
+        data = parse_event(next_data, open_graph=og, ld_json=ld, spark_description=description)
+
+        if not data.get("luma_id"):
+            logger.warning("Event at %s has no luma_id — skipping", url)
+            return
+
+        # Restrict stored events and host expansion to events located in India.
+        # Luma may provide either the ISO country code or a country name.
+        country = data.get("country")
+        if not _is_india(country):
+            logger.debug("Skipping non-India event at %s (country=%r)", url, data.get("country"))
+            return
+
+        item = EventItem()
+        for field in EventItem.fields:
+            if field in data:
+                item[field] = data[field]
+        item["source_url"] = url
+        yield item
+        self._new_events += 1
+
+        if depth < self.max_depth:
+            for host_ref in data.get("hosts", []):
+                slug = host_ref.get("slug")
+                host_identifier = slug or host_ref.get("luma_id")
+                if host_identifier:
+                    yield FrontierItem(
+                        url=host_url(host_identifier), kind="host",
+                        luma_id=host_ref.get("luma_id", ""),
+                        country="IN",
+                        priority=60, depth=depth + 1, discovered_from_url=url,
+                    )
+
+    def _handle_host(self, next_data, url, depth):
+        data = parse_host(next_data)
+        if not data.get("luma_id"):
+            return
+
+        from lumacrawl.models import Host
+        if Host.objects.filter(luma_id=data["luma_id"], excluded=True).exists():
+            logger.info("Skipping excluded host profile %s", data["luma_id"])
+            return
+
+        item = HostItem()
+        for field in HostItem.fields:
+            if field in data:
+                item[field] = data[field]
+        item["source_url"] = url
+        yield item
+        self._new_hosts += 1
+
+        events_before = self._new_events
+        if depth < self.max_depth:
+            for event_stub in data.get("events", []):
+                yield from self._enqueue_event_stub(event_stub, url, depth + 1)
+        new_found = self._new_events - events_before
+
+        if data.get("luma_id"):
+            update_host_yield_score(data["luma_id"], new_found)
+        set_recrawl_after(url, bool(data.get("events")))
+
+    def _handle_calendar(self, next_data, url, depth):
+        data = parse_calendar(next_data)
+        if not data.get("luma_id"):
+            return
+
+        item = HostItem()
+        for field in HostItem.fields:
+            if field in data:
+                item[field] = data[field]
+        item["source_url"] = url
+        yield item
+
+        if depth < self.max_depth:
+            for event_stub in data.get("events", []):
+                yield from self._enqueue_event_stub(event_stub, url, depth + 1)
+
+    def _parse_paginated_api(self, response, api_data):
+        source_url = response.meta.get("source_url", "")
+        depth = response.meta.get("depth", 1)
+        result = parse_paginated_events_api(api_data)
+        for event_stub in result.get("events", []):
+            yield from self._enqueue_event_stub(event_stub, source_url, depth)
+        if result.get("has_more") and result.get("next_cursor"):
+            next_url = paginated_events_api_url(cursor=result["next_cursor"])
+            yield scrapy.Request(
+                url=next_url, callback=self.parse,
+                meta={"source_url": source_url, "depth": depth},
+            )
+
+    # ── Helpers ────────────────────────────────────────────────────────────
+
+    def _enqueue_event_stub(self, event_stub, source_url, depth):
+        if not _is_india(event_stub.get("country")):
+            return
+        slug = event_stub.get("slug")
+        raw_url = str(event_stub.get("url") or "").strip()
+        if raw_url.startswith(("https://", "http://")):
+            url = raw_url
+        elif raw_url.startswith("/"):
+            url = f"https://luma.com{raw_url}"
+        elif raw_url.startswith("https:"):
+            url = f"https://luma.com/{raw_url[len('https:'):].lstrip('/')}"
+        else:
+            event_slug = raw_url or slug
+            url = f"https://luma.com/{event_slug}" if event_slug else None
+        if url:
+            yield FrontierItem(
+                url=url, kind="event",
+                luma_id=event_stub.get("luma_id", ""),
+                    country=event_stub.get("country", ""),
+                priority=70, depth=depth, discovered_from_url=source_url,
+            )
+
+    def _mark_done(self, target_id, status_code, url):
+        from django.utils import timezone
+        from lumacrawl.models import CrawlTarget, Event
+        if target_id:
+            CrawlTarget.objects.filter(id=target_id).update(
+                status=CrawlTarget.STATUS_DONE,
+                last_status_code=status_code,
+                last_crawled_at=timezone.now(),
+            )
+        if status_code == 404:
+            Event.objects.filter(url=url).update(is_removed=True)
+
+    def _mark_failed(self, target_id):
+        from lumacrawl.models import CrawlTarget
+        if target_id:
+            CrawlTarget.objects.filter(id=target_id).update(status=CrawlTarget.STATUS_FAILED)
+
+    def _schedule_retry(self, target_id, url):
+        from django.utils import timezone
+        from lumacrawl.models import CrawlTarget
+        if target_id:
+            target = CrawlTarget.objects.filter(id=target_id).first()
+            if target:
+                if target.attempts >= 3:
+                    CrawlTarget.objects.filter(id=target_id).update(status=CrawlTarget.STATUS_FAILED)
+                else:
+                    backoff = min(60 * (2 ** target.attempts), 3600)
+                    CrawlTarget.objects.filter(id=target_id).update(
+                        status=CrawlTarget.STATUS_PENDING,
+                        attempts=target.attempts + 1,
+                        next_attempt_at=timezone.now() + timedelta(seconds=backoff),
+                    )
+
+    def _finish_crawl_run(self):
+        if not self.crawl_run_id:
+            return
+        from django.utils import timezone
+        from lumacrawl.models import CrawlRun
+        try:
+            run = CrawlRun.objects.get(id=self.crawl_run_id)
+            run.finished_at = timezone.now()
+            run.stats.update({
+                "pages_fetched": self._pages_fetched,
+                "events_new": self._new_events,
+                "hosts_discovered": self._new_hosts,
+            })
+            run.save(update_fields=["finished_at", "stats"])
+        except Exception as exc:
+            logger.error("Could not finish CrawlRun: %s", exc)
+
+
+def _is_india(country):
+    return str(country or "").strip().casefold() in {"in", "india", "भारत", "bharat"}
+

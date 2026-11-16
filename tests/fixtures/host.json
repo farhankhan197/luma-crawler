@@ -1,0 +1,49 @@
+{
+  "props": {
+    "initialUserData": null,
+    "randomSeed": 0.37444135463217243,
+    "countryCode": "IN",
+    "latitude": "28.65195",
+    "longitude": "77.23149",
+    "initialLocale": null,
+    "initialMessages": null,
+    "squarePreview": false,
+    "pageProps": {
+      "initialData": {
+        "event_attended_count": 2,
+        "event_hosted_count": 0,
+        "event_together_count": 0,
+        "joined_at": "2024-03-15T14:06:20.265Z",
+        "user": {
+          "api_id": "usr-fixture-host",
+          "avatar_url": null,
+          "bio_short": "",
+          "first_name": "Sample",
+          "last_name": "Host",
+          "instagram_handle": null,
+          "is_verified": false,
+          "linkedin_handle": null,
+          "name": "Sample Event Host",
+          "tiktok_handle": null,
+          "timezone": "Europe/Rome",
+          "twitter_handle": null,
+          "username": "fixture-host",
+          "website": null,
+          "youtube_handle": null
+        },
+        "block_robots": false,
+        "block_status": null
+      }
+    }
+  },
+  "page": "/user/[...username]",
+  "query": {
+    "username": "fixture-host"
+  },
+  "buildId": "_FZ7kzrWqS58VrzcO69uY",
+  "isFallback": false,
+  "isExperimentalCompile": false,
+  "gip": true,
+  "appGip": true,
+  "scriptLoader": []
+}

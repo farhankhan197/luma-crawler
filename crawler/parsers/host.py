@@ -1,0 +1,156 @@
+"""
+crawler/parsers/host.py  — Real Luma host/calendar parser (Nov 2026)
+
+Host page real structure:
+  props.pageProps.initialData  (no .kind field)
+    .user -> {api_id, avatar_url, bio_short, first_name, last_name, username, ...}
+    .hosted_events -> [{api_id, event:{...}, calendar:{...}, hosts:[...]}]
+    .event_hosted_count
+    .event_attended_count
+"""
+from __future__ import annotations
+import logging
+from datetime import datetime, timezone
+from typing import Any
+
+import dateutil.parser
+
+from crawler.parsers.social import extract_social_links
+
+logger = logging.getLogger(__name__)
+
+
+def parse_host(next_data: dict, *, api_data=None, open_graph=None) -> dict:
+    partial = False
+    page_props = next_data.get("props", {}).get("pageProps", {})
+    initial = page_props.get("initialData", {})
+
+    user_raw = initial.get("user", {}) or api_data or {}
+    if not user_raw:
+        partial = True
+
+    # Events: may be under initialData.hosted_events or similar
+    events_raw = (
+        initial.get("hosted_events") or
+        initial.get("events") or
+        user_raw.get("events") or
+        []
+    )
+    if isinstance(events_raw, dict):
+        events_raw = events_raw.get("entries", list(events_raw.values()))
+
+    # Social links from user fields
+    social_links = extract_social_links(user_raw)
+
+    name = (user_raw.get("name") or
+            " ".join(filter(None, [user_raw.get("first_name",""), user_raw.get("last_name","")])).strip())
+
+    result = {
+        "luma_id": _first(user_raw, "api_id", "id", "user_id"),
+        "kind": "user",
+        "slug": _first(user_raw, "username", "slug", "handle") or "",
+        "name": name,
+        "bio": _first(user_raw, "bio_short", "bio", "about", "description") or "",
+        "avatar_url": _first(user_raw, "avatar_url", "photo_url") or "",
+        "website": _first(user_raw, "website", "website_url") or "",
+        "social_links": social_links,
+        # Keep the whole public profile payload, including join/count metadata,
+        # instead of discarding everything outside initialData.user.
+        "raw_json": initial,
+        "partial": partial,
+        "timezone": user_raw.get("timezone") or "",
+        "is_verified": user_raw.get("is_verified"),
+        "joined_at": _parse_dt(initial.get("joined_at")),
+        "event_hosted_count": _int_or_none(initial.get("event_hosted_count")),
+        "event_attended_count": _int_or_none(initial.get("event_attended_count")),
+        "event_together_count": _int_or_none(initial.get("event_together_count")),
+        "events": [_extract_event_stub(e) for e in events_raw if isinstance(e, dict)],
+    }
+
+    if open_graph and not result.get("name"):
+        result["name"] = open_graph.get("title", "")
+        result["partial"] = True
+
+    return result
+
+
+def parse_calendar(next_data: dict, *, api_data=None) -> dict:
+    """
+    Parse a Luma calendar/community page.
+    Real structure TBD — using generic approach until confirmed.
+    """
+    partial = False
+    page_props = next_data.get("props", {}).get("pageProps", {})
+    initial = page_props.get("initialData", {})
+
+    # Try calendar under .data or .calendar
+    cal_raw = (initial.get("calendar") or
+               initial.get("data", {}).get("calendar") or
+               api_data or {})
+    if not cal_raw:
+        partial = True
+
+    events_raw = (
+        initial.get("events") or
+        initial.get("hosted_events") or
+        cal_raw.get("events") or
+        []
+    )
+    if isinstance(events_raw, dict):
+        events_raw = events_raw.get("entries", [])
+
+    return {
+        "luma_id": _first(cal_raw, "api_id", "id"),
+        "kind": "calendar",
+        "slug": _first(cal_raw, "slug", "handle", "username") or "",
+        "name": _first(cal_raw, "name", "title") or "",
+        "bio": _first(cal_raw, "description_short", "description", "about") or "",
+        "avatar_url": _first(cal_raw, "avatar_url", "logo_url", "cover_url") or "",
+        "website": _first(cal_raw, "website") or "",
+        "social_links": cal_raw.get("social_links") or {},
+        "raw_json": cal_raw,
+        "partial": partial,
+        "events": [_extract_event_stub(e) for e in events_raw if isinstance(e, dict)],
+    }
+
+
+def _extract_event_stub(e: dict) -> dict:
+    # Events may be nested under .event key
+    inner = e.get("event", e)
+    geo = (inner.get("geo_address_info") or inner.get("geo_address_json")
+           or inner.get("geo") or e.get("geo_address_info") or
+           e.get("geo_address_json") or e.get("geo") or {})
+    return {
+        "luma_id": _first(inner, "api_id", "id", "event_id"),
+        "slug": _first(inner, "slug", "url_slug") or "",
+        "url": _first(inner, "url", "event_url") or "",
+        "name": _first(inner, "name", "title") or "",
+        "country": (geo.get("country_code") or geo.get("country") or
+                    inner.get("country_code") or inner.get("country") or
+                    e.get("country_code") or e.get("country") or ""),
+    }
+
+
+def _first(d: dict, *keys) -> Any:
+    for k in keys:
+        v = d.get(k)
+        if v is not None:
+            return v
+    return None
+
+
+def _parse_dt(value):
+    if not value:
+        return None
+    try:
+        dt = dateutil.parser.parse(value) if isinstance(value, str) else value
+        return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _int_or_none(value):
+    try:
+        return int(value) if value is not None else None
+    except (TypeError, ValueError):
+        return None

@@ -1,0 +1,119 @@
+"""
+Django settings for luma_crawler project.
+Uses django-environ for all configuration.
+"""
+from pathlib import Path
+import environ
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+env = environ.Env(
+    DJANGO_DEBUG=(bool, True),
+    ALLOWED_HOSTS=(list, ["localhost", "127.0.0.1"]),
+    USE_PROXIES=(bool, False),
+    CRAWL_MAX_CONCURRENCY=(int, 4),
+    CRAWL_START_DELAY=(float, 1.5),
+    RECRAWL_FUTURE_HOURS=(int, 24),
+    HOST_YIELD_DECAY=(float, 0.9),
+    SCHEMA_DRIFT_THRESHOLD=(float, 0.20),
+    RECRAWL_MIN_HOURS=(int, 6),
+    RECRAWL_MAX_DAYS=(int, 30),
+    FRONTIER_BATCH_SIZE=(int, 100),
+    STALE_THRESHOLD_MINUTES=(int, 15),
+)
+
+environ.Env.read_env(BASE_DIR / ".env")
+
+SECRET_KEY = env("DJANGO_SECRET_KEY", default="dev-only-insecure-key")
+DEBUG = env("DJANGO_DEBUG")
+ALLOWED_HOSTS = env("ALLOWED_HOSTS")
+
+INSTALLED_APPS = [
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    "lumacrawl",
+]
+
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+
+ROOT_URLCONF = "config.urls"
+
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.debug",
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+            ],
+        },
+    },
+]
+
+WSGI_APPLICATION = "config.wsgi.application"
+
+_db_config = env.db("DATABASE_URL", default="sqlite:///db.sqlite3")
+
+# SQLite concurrency: set busy_timeout so threads wait instead of raising immediately
+if _db_config.get("ENGINE") == "django.db.backends.sqlite3":
+    _db_config.setdefault("OPTIONS", {})
+    _db_config["OPTIONS"]["timeout"] = 60  # Django uses this as check_same_thread and isolation_level
+
+DATABASES = {"default": _db_config}
+
+# Apply SQLite busy_timeout pragma on every new connection
+from django.db.backends.signals import connection_created
+
+def set_sqlite_pragmas(sender, connection, **kwargs):
+    if connection.vendor == "sqlite":
+        connection.cursor().execute("PRAGMA busy_timeout = 30000")  # 30s
+
+connection_created.connect(set_sqlite_pragmas)
+
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+]
+
+LANGUAGE_CODE = "en-us"
+TIME_ZONE = "UTC"
+USE_I18N = True
+USE_TZ = True
+
+STATIC_URL = "static/"
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# ── Crawler settings (read by crawler/settings.py too) ──────────────────────
+CRAWLER_CONTACT_EMAIL = env("CRAWLER_CONTACT_EMAIL", default="admin@example.com")
+USE_PROXIES = env("USE_PROXIES")
+PROXY_CSV_PATH = env("PROXY_CSV_PATH", default="proxies.csv")
+PROXY_HEALTHCHECK_URL = env("PROXY_HEALTHCHECK_URL", default="https://httpbin.org/ip")
+CRAWL_MAX_CONCURRENCY = env("CRAWL_MAX_CONCURRENCY")
+CRAWL_START_DELAY = env("CRAWL_START_DELAY")
+RECRAWL_FUTURE_HOURS = env("RECRAWL_FUTURE_HOURS")
+HOST_YIELD_DECAY = env("HOST_YIELD_DECAY")
+SCHEMA_DRIFT_THRESHOLD = env("SCHEMA_DRIFT_THRESHOLD")
+RECRAWL_MIN_HOURS = env("RECRAWL_MIN_HOURS")
+RECRAWL_MAX_DAYS = env("RECRAWL_MAX_DAYS")
+FRONTIER_BATCH_SIZE = env("FRONTIER_BATCH_SIZE")
+STALE_THRESHOLD_MINUTES = env("STALE_THRESHOLD_MINUTES")
+
+

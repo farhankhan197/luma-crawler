@@ -1,0 +1,223 @@
+"""
+crawler/middlewares.py
+----------------------
+Downloader middlewares:
+  1. BlockDetectorMiddleware  — detects 403/429/challenge and pauses the crawl
+  2. ProxyMiddleware          — weighted-random proxy selection with cooldown/scoring
+"""
+from __future__ import annotations
+import logging
+import random
+import time
+from datetime import timedelta
+
+from scrapy import signals
+from scrapy.exceptions import IgnoreRequest
+
+logger = logging.getLogger(__name__)
+
+# Challenge page indicators (content-based detection)
+_CHALLENGE_PATTERNS = [
+    b"enable javascript",
+    b"checking your browser",
+    b"just a moment",
+    b"cloudflare",
+    b"ddos-guard",
+    b"access denied",
+    b"bot detection",
+]
+
+# Exponential backoff base delay (seconds) for block events
+_BLOCK_BACKOFF_BASE = 30
+
+
+class BlockDetectorMiddleware:
+    """
+    Detects block signals (403, 429, challenge pages) and pauses the crawl.
+
+    Ground rule: on repeated blocks, back off exponentially then pause.
+    Does NOT rotate proxies to bypass blocks.
+    """
+
+    def __init__(self, crawler):
+        self.crawler = crawler
+        self._consecutive_blocks = 0
+        self._last_backoff = _BLOCK_BACKOFF_BASE
+
+    @classmethod
+    def from_crawler(cls, crawler):
+        mw = cls(crawler)
+        crawler.signals.connect(mw.spider_opened, signal=signals.spider_opened)
+        return mw
+
+    def spider_opened(self, spider):
+        logger.info("BlockDetectorMiddleware active for %s", spider.name)
+
+    def process_response(self, request, response, spider):
+        if response.status in (403, 429):
+            return self._handle_block(request, response, spider, reason=f"HTTP {response.status}")
+
+        # Challenge page detection (content-based)
+        body_lower = response.body[:4096].lower()
+        if any(pat in body_lower for pat in _CHALLENGE_PATTERNS):
+            return self._handle_block(request, response, spider, reason="challenge page detected")
+
+        # Success — reset block counter
+        self._consecutive_blocks = 0
+        self._last_backoff = _BLOCK_BACKOFF_BASE
+        return response
+
+    def process_exception(self, request, exception, spider):
+        return None  # Let retry middleware handle network errors
+
+    def _handle_block(self, request, response, spider, reason: str):
+        self._consecutive_blocks += 1
+        backoff = min(self._last_backoff * (2 ** (self._consecutive_blocks - 1)), 600)
+        self._last_backoff = backoff
+
+        logger.warning(
+            "BLOCK SIGNAL: %s on %s (consecutive=%d). "
+            "Backing off %.0fs then pausing crawl.",
+            reason, request.url, self._consecutive_blocks, backoff,
+        )
+
+        # Mark this target as blocked in the DB
+        try:
+            from lumacrawl.models import CrawlTarget
+            from crawler.urls import canonicalise
+            CrawlTarget.objects.filter(url=canonicalise(request.url)).update(
+                status=CrawlTarget.STATUS_BLOCKED,
+                last_status_code=response.status,
+            )
+        except Exception as exc:
+            logger.error("Failed to update CrawlTarget on block: %s", exc)
+
+        # After threshold (3 consecutive), pause the whole crawl
+        if self._consecutive_blocks >= 3:
+            logger.error(
+                "CRAWL PAUSED: %d consecutive blocks. Reason: %s. "
+                "Resume manually after investigating.",
+                self._consecutive_blocks, reason,
+            )
+            self.crawler.engine.pause()
+            # Don't retry through a different proxy — this is a full stop signal
+            raise IgnoreRequest(f"Crawl paused due to block: {reason}")
+
+        time.sleep(backoff)
+        raise IgnoreRequest(f"Request blocked: {reason}")
+
+
+class ProxyMiddleware:
+    """
+    Weighted-random proxy selection from the Proxy model.
+
+    Rules (from spec):
+    - Only active proxies (elite/anonymous, http/https) are used
+    - Selection is weighted by score
+    - Failed proxies go into cooldown; 5 consecutive failures -> active=False
+    - If all proxies are in cooldown, fall back to direct connection
+    - Block signals from Luma are NOT handled here — that is BlockDetectorMiddleware's job
+    - Rate limits are GLOBAL — adding proxies does NOT raise req/s
+    """
+
+    EMA_ALPHA = 0.2  # EMA smoothing factor for proxy scores
+    COOLDOWN_SECONDS = 300  # 5 minute cooldown after failure
+    MAX_CONSECUTIVE_FAILURES = 5
+
+    def __init__(self, use_proxies: bool):
+        self.use_proxies = use_proxies
+
+    @classmethod
+    def from_crawler(cls, crawler):
+        from django.conf import settings
+        use = getattr(settings, "USE_PROXIES", False)
+        mw = cls(use_proxies=use)
+        return mw
+
+    def process_request(self, request, spider):
+        if not self.use_proxies:
+            return None  # Direct connection
+
+        proxy = self._pick_proxy()
+        if proxy is None:
+            logger.debug("ProxyMiddleware: all proxies in cooldown — using direct connection")
+            return None
+
+        request.meta["proxy"] = proxy.url
+        request.meta["_proxy_pk"] = proxy.pk
+        logger.debug("ProxyMiddleware: using proxy %s for %s", proxy, request.url)
+        return None
+
+    def process_response(self, request, response, spider):
+        proxy_pk = request.meta.get("_proxy_pk")
+        if proxy_pk:
+            self._on_success(proxy_pk)
+        return response
+
+    def process_exception(self, request, exception, spider):
+        proxy_pk = request.meta.get("_proxy_pk")
+        if proxy_pk:
+            self._on_failure(proxy_pk)
+        return None
+
+    @staticmethod
+    def _pick_proxy():
+        from django.utils import timezone
+        from lumacrawl.models import Proxy
+
+        now = timezone.now()
+        from django.db import models
+        available = list(
+            Proxy.objects.filter(
+                active=True,
+                protocol__in=["http", "https"],
+                anonymity__in=["elite", "anonymous"],
+            ).filter(
+                models.Q(cooldown_until__isnull=True) | models.Q(cooldown_until__lte=now)
+            )
+        )
+        if not available:
+            return None
+
+        # Weighted random by score (scores are >= 0)
+        total = sum(max(p.score, 0.001) for p in available)
+        r = random.uniform(0, total)
+        cumulative = 0
+        for proxy in available:
+            cumulative += max(proxy.score, 0.001)
+            if r <= cumulative:
+                # Update last_used_at
+                Proxy.objects.filter(pk=proxy.pk).update(last_used_at=now)
+                return proxy
+        return available[-1]
+
+    def _on_success(self, proxy_pk: int):
+        from lumacrawl.models import Proxy
+        try:
+            proxy = Proxy.objects.get(pk=proxy_pk)
+            proxy.success_count += 1
+            proxy.consecutive_failures = 0
+            proxy.score = (1 - self.EMA_ALPHA) * proxy.score + self.EMA_ALPHA * 1.0
+            proxy.save(update_fields=["success_count", "consecutive_failures", "score"])
+        except Exception as exc:
+            logger.debug("ProxyMiddleware._on_success error: %s", exc)
+
+    def _on_failure(self, proxy_pk: int):
+        from django.utils import timezone
+        from lumacrawl.models import Proxy
+        try:
+            proxy = Proxy.objects.get(pk=proxy_pk)
+            proxy.fail_count += 1
+            proxy.consecutive_failures += 1
+            proxy.score = (1 - self.EMA_ALPHA) * proxy.score + self.EMA_ALPHA * 0.0
+            if proxy.consecutive_failures >= self.MAX_CONSECUTIVE_FAILURES:
+                proxy.active = False
+                logger.warning("ProxyMiddleware: proxy %s deactivated after %d failures", proxy, proxy.consecutive_failures)
+            else:
+                proxy.cooldown_until = timezone.now() + timedelta(seconds=self.COOLDOWN_SECONDS)
+            proxy.save(update_fields=["fail_count", "consecutive_failures", "score", "active", "cooldown_until"])
+        except Exception as exc:
+            logger.debug("ProxyMiddleware._on_failure error: %s", exc)
+
+
+# Fix missing import
