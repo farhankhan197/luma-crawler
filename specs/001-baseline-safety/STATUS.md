@@ -42,7 +42,7 @@ Unapplying lumacrawl.0006_event_description_status_alter_instagrampost_status...
 Scratch migration round trip passed: 53 recorded IDs restored; unrecorded post 54 stayed published.
 ```
 
-The test creates a disposable copy from the backup, migrates forward, creates a scratch-only sentinel post outside the recorded ID list, reverses the migration, and confirms all 53 saved statuses are restored while the sentinel remains `published`. The scratch directory is removed automatically. The active DB was not migrated; all 53 active rows remain `scheduled` pending the owner's separate confirmation.
+The test creates a disposable copy from the backup, migrates forward, creates a scratch-only sentinel post outside the recorded ID list, reverses the migration, and confirms all 53 saved statuses are restored while the sentinel remains `published`. The scratch directory is removed automatically. The active DB was untouched during this scratch proof; it was subsequently migrated after the owner explicitly approved it.
 
 Additional checks against a scratch copy:
 
@@ -58,3 +58,19 @@ All checks passed!
 ```
 
 Ruff was scoped to changed Python files and standard correctness rules; existing files were not reformatted.
+
+### Active database application (owner approved 2026-11-16)
+
+The owner explicitly approved applying migration 0006 to the active SQLite database. The durable pre-migration backup is `C:\Users\farha\Documents\LumaCrawlerBackups\luma_crawler_20261116T055727Z.sqlite3`.
+
+Command and result:
+
+```text
+python manage.py migrate lumacrawl 0006 --noinput
+Applying lumacrawl.0006_event_description_status_alter_instagrampost_status... OK
+
+Recorded legacy posts: 53 total; 53 draft; 0 scheduled
+India events: 197 present descriptions; 7 blank descriptions
+```
+
+`showmigrations` shows 0001–0006 applied. `python manage.py check` reports no issues and `python manage.py makemigrations --check --dry-run` reports no changes. AC-001-03 now passes on the active database. AC-001-06 remains open until the seven blank descriptions are retried and each result is recorded.

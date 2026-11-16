@@ -110,7 +110,8 @@ This differs materially from the status note's implication that the cron is mere
 ## Owner decisions and remaining dependencies
 
 - Confirmed: this SQLite database is the active database.
-- Confirmed: preserve all 53 legacy posts as drafts; no rows have been changed yet.
+- Confirmed and completed: preserve all 53 legacy posts as drafts. Migration 0006 converted the recorded IDs and retained every row.
 - Confirmed and completed: remove the WSL publisher cron entry; `crontab -l` is now empty.
+- Confirmed and completed: apply migration 0006 to the active database. All 53 recorded posts now have status `draft`; no scheduled posts remain. Event descriptions are classified as 197 `present` and 7 `blank` for active India events.
 - Outstanding: provide `crawler-spec.md` and `platform-plan.md`. A search of the project, nearby code folders, and supplied attachments found neither source. Only `spec-driven-plan.md` was supplied and copied into `docs/`; the missing documents cannot be exported without their source contents.
 - Outstanding: review the proposed Spec 001 implementation plan in `specs/001-baseline-safety/plan.md` before any model, database, publisher, or export implementation starts.
