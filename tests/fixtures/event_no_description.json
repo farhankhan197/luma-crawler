@@ -1,0 +1,19 @@
+{
+  "props": {
+    "pageProps": {
+      "initialData": {
+        "kind": "event",
+        "data": {
+          "api_id": "evt-fixture-no-description",
+          "event": {
+            "api_id": "evt-fixture-no-description",
+            "slug": "fixture-no-description",
+            "name": "Fixture Event Without Description",
+            "start_at": "2027-01-10T10:00:00Z"
+          },
+          "hosts": []
+        }
+      }
+    }
+  }
+}

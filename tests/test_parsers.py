@@ -1,10 +1,40 @@
 """tests/test_parsers.py — Parser accuracy against real fixtures."""
+import json
+from pathlib import Path
+
 from crawler.parsers.event import parse_event
 from crawler.parsers.host import parse_host, parse_calendar
 from crawler.parsers.discover import parse_discover, parse_paginated_events_api
+from crawler.parsers.next_data import extract_spark_description
 
 
 class TestEventParser:
+    def test_long_spark_description_keeps_every_paragraph_and_list_item(self):
+        """AC-001-04: full Luma description text, including list items, is retained."""
+        fixture_dir = Path(__file__).parent / "fixtures"
+        html = (fixture_dir / "event_long_description.html").read_text(encoding="utf-8")
+        description = extract_spark_description(html)
+        event_data = json.loads((fixture_dir / "event_no_description.json").read_text(encoding="utf-8"))
+
+        result = parse_event(event_data, spark_description=description)
+
+        for text in (
+            "Example festival introduction",
+            "Paragraph one explains the event.",
+            "Paragraph two has more useful detail.",
+            "• First included activity",
+            "• Second included activity",
+            "• Registration is required",
+            "End of the full description",
+        ):
+            assert text in result["description"]
+
+    def test_event_without_description_stays_empty(self):
+        """AC-001-04: an event with no description remains empty for retry."""
+        fixture = Path(__file__).parent / "fixtures" / "event_no_description.json"
+        result = parse_event(json.loads(fixture.read_text(encoding="utf-8")))
+        assert result["description"] == ""
+
     def test_basic_fields(self, event_data):
         result = parse_event(event_data)
         # Saved fixture: event record with location, date, and one or more hosts.
@@ -121,18 +151,20 @@ class TestHostParser:
 
 class TestCalendarParser:
     def test_basic_fields(self, calendar_data):
-        # Note: our calendar.json fixture is actually an event page (kind=event).
-        # parse_calendar still runs without error; luma_id may be None for a
-        # non-calendar page — that's acceptable.
         result = parse_calendar(calendar_data)
         assert result["kind"] == "calendar"
-        # luma_id could be None if the fixture is not a real calendar page
-        if result["luma_id"] is not None:
-            assert result["luma_id"].startswith("cal-")
+        assert result["luma_id"] == "cal-fixture-community"
+        assert result["name"] == "Fixture Community"
 
     def test_events_extracted(self, calendar_data):
         result = parse_calendar(calendar_data)
-        assert isinstance(result["events"], list)
+        assert result["events"] == [{
+            "luma_id": "evt-fixture-calendar",
+            "slug": "fixture-calendar-event",
+            "url": "https://luma.com/fixture-calendar-event",
+            "name": "Fixture Calendar Event",
+            "country": "",
+        }]
 
     def test_synthetic_calendar(self):
         """Test with a correctly structured synthetic calendar fixture."""

@@ -1,284 +1,40 @@
 {
   "props": {
-    "initialUserData": null,
-    "randomSeed": 0.0894818813399203,
-    "countryCode": "IN",
-    "latitude": "28.65195",
-    "longitude": "77.23149",
-    "initialLocale": null,
-    "initialMessages": null,
-    "squarePreview": false,
     "pageProps": {
       "initialData": {
-        "kind": "event",
+        "kind": "calendar",
         "data": {
-          "api_id": "evt-NPWiqaPjQI0HHL1",
-          "accepts_usdc_for_usd": false,
           "calendar": {
-            "access_level": "public",
-            "api_id": "cal-vNJ1rnIVuqVZAb6",
-            "avatar_url": "https://cdn.lu.ma/avatars-default/community_avatar_13.png",
-            "coordinate": null,
-            "cover_image_url": null,
-            "description_short": null,
-            "end_date": null,
-            "event_submission_restriction": "open",
-            "google_measurement_id": null,
-            "instagram_handle": null,
-            "is_blocked": false,
-            "is_verified": false,
-            "launch_status": "launched",
-            "linkedin_handle": null,
-            "location": null,
-            "luma_plan": "free",
-            "luma_plus_active": false,
-            "meta_pixel_id": null,
-            "name": "Personal",
-            "personal_user_api_id": "usr-fixture-host",
-            "refund_policy": null,
-            "sends_unlocked_at": null,
-            "slug": null,
-            "social_image_url": null,
-            "start_date": null,
-            "stripe_account_id": null,
-            "tax_config": null,
-            "tiktok_handle": null,
-            "tint_color": "#de3163",
-            "track_meta_ads_from_luma": false,
-            "twitter_handle": null,
+            "api_id": "cal-fixture-community",
+            "slug": "fixture-community",
+            "name": "Fixture Community",
+            "description_short": "Synthetic public calendar fixture.",
+            "avatar_url": null,
             "website": null,
-            "youtube_handle": null,
-            "is_personal": true,
-            "personal_user": {
-              "api_id": "usr-fixture-host",
-              "avatar_url": null,
-              "bio_short": "",
-              "first_name": "Sample",
-              "last_name": "Host",
-              "instagram_handle": null,
-              "is_verified": false,
-              "linkedin_handle": null,
-              "name": "Sample Event Host",
-              "tiktok_handle": null,
-              "timezone": "Asia/Kolkata",
-              "twitter_handle": null,
-              "username": "fixture-host",
-              "website": null,
-              "youtube_handle": null
-            },
-            "timezone": null,
-            "charges_enabled": null,
-            "payment_methods": []
-          },
-          "meta_pixel_id": null,
-          "coupon": null,
-          "google_measurement_id": null,
-          "contact_host_via_chat": false,
-          "contact_host_thread": null,
-          "stripe_account_id": null,
-          "payment_methods": [],
-          "tax_config": null,
-          "event": {
-            "api_id": "evt-NPWiqaPjQI0HHL1",
-            "calendar_api_id": "cal-vNJ1rnIVuqVZAb6",
-            "cover_url": "https://cdn.lu.ma/event-covers/yw/6222cd52-ff94-4386-b308-bbef4972e2e8",
-            "end_at": "2020-06-30T13:00:00.000Z",
-            "event_type": "independent",
-            "hide_rsvp": true,
-            "location_type": "zoom",
-            "name": "Hack Club NMIT Webinar 101",
-            "one_to_one": false,
-            "recurrence_id": null,
-            "show_guest_list": false,
-            "social_image_url": "https://files.zmurl.com/social/1ca5553b-ffc9-43bf-8699-18fb82987411.png",
-            "start_at": "2020-06-30T11:30:00.000Z",
-            "timezone": "Asia/Kolkata",
-            "url": "hackclub",
-            "user_api_id": "usr-fixture-host",
-            "visibility": "public",
-            "virtual_info": {
-              "has_access": false
-            },
-            "geo_address_info": null,
-            "geo_address_visibility": "public",
-            "coordinate": null,
-            "waitlist_enabled": false,
-            "waitlist_status": "disabled"
-          },
-          "start_at": "2020-06-30T11:30:00.000Z",
-          "guest_data": {
-            "email": null,
-            "name": null,
-            "ticket_key": null,
-            "approval_status": null,
-            "proxy_key": null,
-            "event_tickets": [],
-            "payments": []
-          },
-          "custom_ticket_time": null,
-          "featured_guests": [],
-          "has_available_ticket_types": true,
-          "refund_policy": null,
-          "guest_count": 0,
-          "ticket_count": 0,
-          "hosts": [
-            {
-              "api_id": "usr-fixture-host",
-              "avatar_url": null,
-              "bio_short": "",
-              "first_name": "Sample",
-              "last_name": "Host",
-              "instagram_handle": null,
-              "is_verified": false,
-              "linkedin_handle": null,
-              "name": "Sample Event Host",
-              "tiktok_handle": null,
-              "timezone": "Asia/Kolkata",
-              "twitter_handle": null,
-              "username": "fixture-host",
-              "website": null,
-              "youtube_handle": null
-            }
-          ],
-          "referred_by": null,
-          "cover_image": {
-            "colors": null,
-            "palette": null
-          },
-          "cover_video": null,
-          "social_image": null,
-          "social_video": null,
-          "sessions": [],
-          "ticket_types": [
-            {
-              "api_id": "evtticktyp-Io5ksYoNyZ2VEfD",
-              "cents": null,
-              "currency": null,
-              "description": null,
-              "end_at": null,
-              "ethereum_token_requirements": [],
-              "event_api_id": "evt-NPWiqaPjQI0HHL1",
-              "is_flexible": false,
-              "is_hidden": false,
-              "max_capacity": null,
-              "max_per_guest": null,
-              "membership_restriction": null,
-              "min_cents": null,
-              "position": "5",
-              "name": "Standard",
-              "require_approval": true,
-              "start_at": null,
-              "time_window_name_format": null,
-              "timezone": null,
-              "tint_color": null,
-              "type": "free",
-              "valid_end_at": null,
-              "valid_start_at": null,
-              "num_tickets_registered": 54,
-              "num_guests": 54,
-              "spots_remaining": null,
-              "is_disabled": false
-            }
-          ],
-          "featured_infos": [],
-          "categories": [],
-          "ticket_info": {
-            "price": null,
-            "is_free": true,
-            "max_price": null,
-            "is_sold_out": false,
-            "spots_remaining": null,
-            "is_near_capacity": false,
-            "require_approval": true
-          },
-          "registration_availability": "sold-out",
-          "subscribed_to_calendar": false,
-          "event_invite": null,
-          "manager_info": null,
-          "guest_info": null,
-          "host_info": null,
-          "sold_out": false,
-          "locale": null,
-          "theme_meta": {
-            "theme": "legacy"
-          },
-          "ticket_transfer_enabled": false,
-          "tint_color": "#131517",
-          "can_register_for_multiple_tickets": false,
-          "font_title": null,
-          "description_mirror": {
-            "type": "doc",
-            "content": [
+            "social_links": {},
+            "events": [
               {
-                "type": "paragraph",
-                "content": [
-                  {
-                    "text": "We will have two sessions,",
-                    "type": "text"
-                  }
-                ]
-              },
-              {
-                "type": "paragraph",
-                "content": [
-                  {
-                    "text": "1) A Blockchain-enabled Airline Booking System by Abhishek Kedia Today, when companies abuse their power to make more profits, we can't trust anyone with our data. We provide our valuable information to booking platforms, and they end up in either getting hacked or the platform selling our information. This project understands the value of user's data and respects their privacy. In this platform, user's data is accessible only to those who are authorized to contact the user, without seeing their information as long as the user wishes. This enables users to make secure bookings.",
-                    "type": "text"
-                  }
-                ]
-              },
-              {
-                "type": "paragraph",
-                "content": [
-                  {
-                    "text": "2) Hackathons 101 by Yash Jaiswal Answering your what's and how's regarding hackathons. We'll be discussing why hackathons are important, especially for a beginner, and will further go on to discuss a few points that'll help you bag your first win in a hackathon. Lastly, we'll wrap up the session with a QnA to clarify your queries regarding hackathons or tech in-general.",
-                    "type": "text"
-                  }
-                ]
+                "event": {
+                  "api_id": "evt-fixture-calendar",
+                  "slug": "fixture-calendar-event",
+                  "name": "Fixture Calendar Event",
+                  "url": "https://luma.com/fixture-calendar-event"
+                }
               }
             ]
           },
-          "eth_address_requirement": null,
-          "faqs": null,
-          "name_requirement": "full-name",
-          "phone_number_requirement": null,
-          "solana_address_requirement": null,
-          "registration_questions": [
+          "events": [
             {
-              "id": "pDrre",
-              "label": "Are you a current member of Hack Club NMIT?",
-              "options": [
-                "Yes",
-                "No"
-              ],
-              "required": true,
-              "question_type": "select"
+              "event": {
+                "api_id": "evt-fixture-calendar",
+                "slug": "fixture-calendar-event",
+                "name": "Fixture Calendar Event",
+                "url": "https://luma.com/fixture-calendar-event"
+              }
             }
-          ],
-          "prefilled_answers": {},
-          "is_flagged": false,
-          "is_managing_calendar_admin": false,
-          "show_unlock_code_option": false,
-          "has_multiple_ticket_types": false,
-          "membership_tiers": [],
-          "membership_info": null,
-          "waitlist_active": false,
-          "route": null,
-          "featured_city": null
+          ]
         }
       }
     }
-  },
-  "page": "/[...url]",
-  "query": {
-    "url": [
-      "hackclub"
-    ]
-  },
-  "buildId": "_FZ7kzrWqS58VrzcO69uY",
-  "isFallback": false,
-  "isExperimentalCompile": false,
-  "gip": true,
-  "appGip": true,
-  "scriptLoader": []
+  }
 }

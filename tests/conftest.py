@@ -17,7 +17,7 @@ def discover_data():
     """Load the discover page __NEXT_DATA__ fixture."""
     path = FIXTURES_DIR / "discover.json"
     if path.exists():
-        return json.loads(path.read_text())
+        return json.loads(path.read_text(encoding="utf-8"))
     # Minimal synthetic fixture
     return {
         "props": {
@@ -47,7 +47,7 @@ def event_data():
     """Load the event page __NEXT_DATA__ fixture."""
     path = FIXTURES_DIR / "event.json"
     if path.exists():
-        return json.loads(path.read_text())
+        return json.loads(path.read_text(encoding="utf-8"))
     return {
         "props": {
             "pageProps": {
@@ -94,7 +94,7 @@ def host_data():
     """Load the host profile __NEXT_DATA__ fixture."""
     path = FIXTURES_DIR / "host.json"
     if path.exists():
-        return json.loads(path.read_text())
+        return json.loads(path.read_text(encoding="utf-8"))
     return {
         "props": {
             "pageProps": {
@@ -123,7 +123,7 @@ def calendar_data():
     """Calendar page __NEXT_DATA__ fixture."""
     path = FIXTURES_DIR / "calendar.json"
     if path.exists():
-        return json.loads(path.read_text())
+        return json.loads(path.read_text(encoding="utf-8"))
     return {
         "props": {
             "pageProps": {
