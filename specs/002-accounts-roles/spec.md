@@ -1,6 +1,6 @@
 # Spec 002: Accounts, roles, and audit log
 
-Status: approved plan; implementation in progress
+Status: accepted by owner (2026-11-16)
 Depends on: 001-baseline-safety
 Sources: `docs/spec-driven-plan.md` (unchanged), `docs/crawler-spec.md`, `docs/platform-plan.md`
 

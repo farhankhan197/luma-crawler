@@ -1,6 +1,6 @@
 # Spec 002 status
 
-Status: implementation complete; verification passed; owner acceptance pending (2026-11-16).
+Status: accepted by owner (2026-11-16), following implementation verification and the owner's direction to move on.
 
 The owner-approved `spec.md` and `plan.md` were checked against the full `docs/platform-plan.md` role matrix and UI sections. Differences and phase boundaries are in `DEVIATIONS.md`. `docs/spec-driven-plan.md` remains unchanged. No unresolved implementation questions remain.
 
