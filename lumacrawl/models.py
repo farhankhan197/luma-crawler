@@ -97,11 +97,26 @@ class Event(models.Model):
         ("unlisted", "Unlisted"),
     ]
 
+    DESCRIPTION_PRESENT = "present"
+    DESCRIPTION_BLANK = "blank"
+    DESCRIPTION_CONFIRMED_EMPTY = "confirmed_empty"
+    DESCRIPTION_STATUS_CHOICES = [
+        (DESCRIPTION_PRESENT, "Present"),
+        (DESCRIPTION_BLANK, "Blank"),
+        (DESCRIPTION_CONFIRMED_EMPTY, "Confirmed empty"),
+    ]
+
     luma_id = models.CharField(max_length=100, unique=True, db_index=True)
     slug = models.CharField(max_length=500, blank=True, db_index=True)
     url = models.URLField(max_length=2000, blank=True)
     name = models.CharField(max_length=1000, blank=True)
     description = models.TextField(blank=True)
+    description_status = models.CharField(
+        max_length=20,
+        choices=DESCRIPTION_STATUS_CHOICES,
+        default=DESCRIPTION_BLANK,
+        db_index=True,
+    )
 
     # Times — stored in UTC; original timezone name preserved separately
     start_at = models.DateTimeField(null=True, blank=True, db_index=True)
@@ -188,10 +203,12 @@ class Event(models.Model):
 class InstagramPost(models.Model):
     """One planned or published Instagram feed post per Indian event."""
 
+    STATUS_DRAFT = "draft"
     STATUS_SCHEDULED = "scheduled"
     STATUS_PUBLISHED = "published"
     STATUS_FAILED = "failed"
     STATUS_CHOICES = [
+        (STATUS_DRAFT, "Draft"),
         (STATUS_SCHEDULED, "Scheduled"),
         (STATUS_PUBLISHED, "Published"),
         (STATUS_FAILED, "Failed"),

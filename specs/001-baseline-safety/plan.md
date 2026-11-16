@@ -1,6 +1,6 @@
 # Spec 001 implementation plan
 
-Status: proposed; implementation has not started. Owner review required before code or database changes.
+Status: owner-approved with amendments; steps 1-4 authorized. Active-database writes still require separate owner confirmation.
 
 ## Scope and inputs
 
@@ -18,11 +18,11 @@ The referenced `docs/crawler-spec.md` and `docs/platform-plan.md` were not found
 - Geocoding command exists, but provider selection is not gated by `GEOCODER_PROVIDER`.
 - Event export exists; host export command does not.
 - Existing pytest setup and tests are present. `scripts/verify.sh` has been added as a minimal runner; lint is not configured yet.
-- There is no Git metadata in the workspace, so requirement-labelled commits cannot be produced in the current directory. Do not initialize a new repository without owner direction.
+- Git was initialized after `.gitignore` was created. Initial rollback commit: `c978ac4 Baseline: snapshot existing Luma crawler`.
 
 ## Technical approach
 
-1. **Establish a safe rollback point before data changes.** Make a fresh SQLite backup outside the workspace immediately before implementation. Restore it to a scratch SQLite file and compare per-table row counts. Record both file paths and outcomes without exposing secret values. The audit backup at `%TEMP%\luma_crawler_phase0_20261116_103019.sqlite3` is retained as an earlier checkpoint.
+1. **Establish a safe rollback point before data changes.** Make a fresh SQLite backup outside the workspace with SQLite's online backup API. Restore it to a scratch SQLite file and compare per-table row counts. Record both file paths and outcomes without exposing secret values. Keep the backup in a durable folder, not `%TEMP%`.
 2. **Disable the legacy publisher first.** Change `run_instagram_posts` so every invocation exits nonzero with a clear disabled/Practice-only message before planning or network calls. Remove or neutralize the cron wrapper so manually invoking it cannot publish. Keep the crontab empty. Add tests that patch/guard HTTP and prove no request can be made for all supported arguments.
 3. **Preserve and draft the legacy queue.** Add a non-publishable `draft` state and a data migration that updates existing `scheduled` rows to `draft`, without deleting or recreating rows. Before applying it, write every existing database primary key (and event ID for traceability) to a dated, non-secret text/CSV artifact. Verify exactly 53 original rows remain and all are drafts after migration. The publisher's selection query must never include drafts.
 4. **Add parser fixtures and regression tests before parser edits.** Use sanitized saved fixtures for the listed page types, including a long `.spark-content[dir=auto]` description and a no-description event. Tests should identify the matching AC in their docstrings and prove list items, paragraphs, and fallback behavior.
@@ -63,6 +63,6 @@ The referenced `docs/crawler-spec.md` and `docs/platform-plan.md` were not found
 
 If a migration or data operation fails before new crawl writes occur, stop application writers, preserve the failed database for diagnosis, and restore the immediately preceding backup to a separate scratch path first. Verify table counts and critical model counts before considering any active restore. Prefer reversing the migration where it is proven safe. Never overwrite the active database automatically. The cron stays removed and the publisher remains disabled through rollback.
 
-## Owner review required
+## Owner-approved amendments and current gate
 
-Please review this plan before implementation. The source crawler spec and platform plan are still needed to resolve crawler-specific constraints and platform references. No model, queue, command, or export implementation changes have been made; only the approved crontab removal and audit documentation have changed so far.
+The owner approved this plan with these amendments: create `.gitignore` before `git init`, make one initial rollback commit; use the SQLite online backup API and durable storage; add the backup and restore-test scripts; reverse only the saved 53 IDs on scratch; after other work passes, allow a live check of at most the seven blank-description events and stop on any 403/429; run Ruff on new and changed files only without reformatting existing code. Steps 1-4 are authorized. Ask before any write to the active database. The crawler spec and platform plan are still being exported by the owner and will be added when available.

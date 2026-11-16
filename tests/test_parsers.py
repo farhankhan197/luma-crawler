@@ -1,5 +1,4 @@
 """tests/test_parsers.py — Parser accuracy against real fixtures."""
-import pytest
 from crawler.parsers.event import parse_event
 from crawler.parsers.host import parse_host, parse_calendar
 from crawler.parsers.discover import parse_discover, parse_paginated_events_api
@@ -16,7 +15,6 @@ class TestEventParser:
     def test_datetime_parsed(self, event_data):
         result = parse_event(event_data)
         assert result["start_at"] is not None
-        import datetime
         assert result["start_at"].tzinfo is not None
 
     def test_price_extracted(self, event_data):
