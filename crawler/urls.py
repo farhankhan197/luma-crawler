@@ -18,14 +18,34 @@ from urllib.parse import urlparse, urlunparse
 _LU_MA_RE = re.compile(r"lu\.ma", re.IGNORECASE)
 
 def canonicalise(url: str) -> str:
-    url = url.strip()
-    parsed = urlparse(url)
+    value = (url or "").strip()
+    if not value:
+        return ""
+
+    # Repair common Luma variants and malformed saved targets such as
+    # `https:event-slug`, which urlparse treats as an opaque URI.
+    if value.startswith(("https:", "http:")) and "://" not in value:
+        scheme, remainder = value.split(":", 1)
+        remainder = remainder.lstrip("/")
+        if remainder.lower().startswith(("luma.com/", "lu.ma/", "www.luma.com/")):
+            value = f"{scheme}://{remainder}"
+        else:
+            value = f"{scheme}://luma.com/{remainder}"
+    elif "://" not in value and value.startswith(("luma.com/", "lu.ma/", "www.luma.com/")):
+        value = f"https://{value}"
+    elif "://" not in value:
+        value = f"https://luma.com/{value.lstrip('/')}"
+
+    parsed = urlparse(value)
     scheme = (parsed.scheme or "https").lower()
-    netloc = parsed.netloc.lower()
-    netloc = _LU_MA_RE.sub("luma.com", netloc)
-    netloc = re.sub(r":(443|80)$", "", netloc)
-    path = parsed.path.rstrip("/") or "/"
-    return urlunparse((scheme, netloc, path, "", "", ""))
+    host = parsed.netloc.lower()
+    host = re.sub(r":(443|80)$", "", host)
+    if host in {"lu.ma", "www.lu.ma", "www.luma.com"}:
+        host = "luma.com"
+    else:
+        host = _LU_MA_RE.sub("luma.com", host)
+    path = parsed.path.rstrip("/")
+    return urlunparse((scheme, host, path, "", "", ""))
 
 def is_luma_url(url: str) -> bool:
     parsed = urlparse(url.lower())
