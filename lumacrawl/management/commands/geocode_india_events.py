@@ -26,6 +26,13 @@ class Command(BaseCommand):
         parser.add_argument("--delay", type=float, default=1.1, help="Seconds between requests (minimum 1.05).")
 
     def handle(self, *args, **options):
+        provider = getattr(settings, "GEOCODER_PROVIDER", "none").strip().lower()
+        if provider == "none":
+            self.stdout.write("Geocoding disabled (GEOCODER_PROVIDER=none); no requests made.")
+            return
+        if provider != "nominatim":
+            raise CommandError("GEOCODER_PROVIDER must be 'none' or 'nominatim'.")
+
         delay = options["delay"]
         if delay < 1.05:
             raise CommandError("--delay must be at least 1.05 seconds for the public Nominatim service.")
@@ -33,6 +40,10 @@ class Command(BaseCommand):
             raise CommandError("--limit cannot be negative.")
 
         contact = getattr(settings, "CRAWLER_CONTACT_EMAIL", "admin@example.com")
+        if not contact or contact == "admin@example.com" or "@" not in contact:
+            raise CommandError(
+                "Set CRAWLER_CONTACT_EMAIL to a truthful contact address before using Nominatim."
+            )
         headers = {
             "User-Agent": f"LumaIndiaEventGeocoder/1.0 (mailto:{contact})",
             "Accept": "application/json",
