@@ -1,10 +1,10 @@
 # Spec 001 status
 
-Status: in progress; implementation and verification substantially complete. Acceptance remains owner-controlled.
+Status: accepted by the owner on 2026-11-16.
 
 Phase 0 audit evidence is recorded in [docs/baseline.md](../../docs/baseline.md). Owner decisions received: SQLite is the active database; preserve the 53 posts as drafts; remove the WSL cron publisher entry; export the crawler spec and platform plan. The cron entry was removed and `crontab -l` was verified empty. At the time of the initial audit, no application data had been changed; the approved Spec 001 code and database changes are recorded below.
 
-The crawler spec and platform plan were not found in the workspace or supplied attachments, so they remain outstanding source documents. The owner approved the Spec 001 implementation plan with six amendments. A later explicit instruction authorized the two remaining active database updates; both are complete and backed up, with evidence below.
+The owner supplied the crawler spec and platform plan on 2026-11-16. They are now present in docs/ and were read before Spec 002 work. The owner approved the Spec 001 implementation plan with six amendments. A later explicit instruction authorized the two remaining active database updates; both are complete and backed up, with evidence below.
 
 ## TASK-001-01 / REQ-001-01: backup and restore
 
@@ -135,9 +135,9 @@ Post-change counts: 204 active India events; 197 `present`, 7 `confirmed_empty`;
 
 ## Remaining actions and scope
 
-- Spec 001 acceptance remains owner-controlled. The implementation is complete and verified; the owner may review and accept it.
-- The source `crawler-spec.md` and `platform-plan.md` exports have not appeared in the workspace or supplied files, so they cannot be created from the status note alone.
-- Requirement-labeled commits and owner acceptance remain outstanding. Spec acceptance is the owner's decision.
+- The owner accepted Spec 001 on 2026-11-16. Implementation and recorded verification are complete.
+- The owner supplied `docs/crawler-spec.md` and `docs/platform-plan.md` on 2026-11-16; both are now available as the source documents for later specs.
+- Requirement-labeled commits for Spec 001 are recorded in Git history. Owner acceptance is recorded above.
 
 ### Active database application (owner approved 2026-11-16)
 
@@ -153,4 +153,4 @@ Recorded legacy posts: 53 total; 53 draft; 0 scheduled
 India events: 197 present descriptions; 7 blank descriptions
 ```
 
-`showmigrations` shows 0001–0006 applied. `python manage.py check` reports no issues and `python manage.py makemigrations --check --dry-run` reports no changes. AC-001-03 now passes on the active database. AC-001-06 remains open until the seven blank descriptions are retried and each result is recorded.
+`showmigrations` shows 0001–0006 applied. `python manage.py check` reports no issues and `python manage.py makemigrations --check --dry-run` reports no changes. AC-001-03 now passes on the active database. AC-001-06 is complete: all seven blank descriptions were retried, verified empty, and recorded as confirmed_empty with the owner's approval.

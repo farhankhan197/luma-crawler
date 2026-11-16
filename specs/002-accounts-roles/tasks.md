@@ -1,13 +1,13 @@
 # Spec 002 tasks
 
-Tasks are proposed and will be split into implementation-sized steps after the owner approves `plan.md` and resolves its open decisions.
+Approved and in progress. Write acceptance tests before implementing each behavior. Requirement IDs belong in commit messages.
 
 | Task | Requirement IDs | Files/area | Verification | Status |
 | --- | --- | --- | --- | --- |
-| TASK-002-01: Approve roles, page identity, 2FA policy, and missing source docs | REQ-002-01 to 09 | `spec.md`, `plan.md` | Owner review recorded | Waiting for owner |
-| TASK-002-02: Add isolated auth/session behavior and invitation-only account creation | REQ-002-01, 02, 06 | Auth views, invitation model/service, templates, tests | Django client tests; invitation edge cases; no raw token persistence | Blocked on TASK-002-01 |
-| TASK-002-03: Add global and page-scoped authorization | REQ-002-03 | Role/membership models, permission helpers, views, tests | Full allow/deny matrix across page scope | Blocked on TASK-002-01 |
-| TASK-002-04: Add TOTP enrollment and one-use recovery | REQ-002-04 | Security models/services/forms, dependency, tests | TOTP and recovery lifecycle tests; secret storage/redaction assertions | Blocked on TASK-002-01 |
-| TASK-002-05: Add append-only audit service and views | REQ-002-05 | Audit model/service/admin/views, tests | Audited success/denial; redaction and immutable application access tests | Blocked on TASK-002-01 |
-| TASK-002-06: Deliver responsive account UI shell | REQ-002-06, 07 | Base templates, navigation, account templates/static assets | Authenticated/anonymous access and template accessibility smoke tests | Blocked on TASK-002-01 |
-| TASK-002-07: Verify migrations, security suite, and rollback on scratch | REQ-002-08, 09 | Tests, migrations, docs | Full verify; fresh DB migrate; scratch forward/reverse and row-preservation proof | Blocked on implementation |
+| TASK-002-01: Declare access policy and walk every URL | REQ-002-01, 12 | URL policy helper, route decorators, URL-walk tests | Every resolved callback has public marker or protected check; anonymous protected requests denied | In progress |
+| TASK-002-02: Add global roles, pages, memberships, and permission table | REQ-002-02, 03, 04 | accounts models, role data, `can()`, tests | Exact platform matrix and page isolation; practice default; immutable unique slug | Not started |
+| TASK-002-03: Add invitation lifecycle and Admin Users actions | REQ-002-05, 10 | Invitation service/model/forms/views/templates/tests/settings | Console default/configurable backend; hashed single-use 7-day tokens; copyable Admin link | Not started |
+| TASK-002-04: Add TOTP, recovery, create_admin, and reset_2fa | REQ-002-02, 06 | Security service/models/management commands/views/tests | Required enrollment policy, encrypted secret, hashed one-use codes, audited reset | Not started |
+| TASK-002-05: Add lockout, session controls, and immutable audit log | REQ-002-07, 08 | Auth/session services, audit model/service/admin/views/tests | Lockout timing, deactivation invalidation, redaction, append-only application controls | Not started |
+| TASK-002-06: Deliver shell, Home, Users, Audit log, My account, and Django admin path | REQ-002-09, 10, 11 | URLs, templates, static assets, admin config/tests | Role-scoped UI and superuser-only `/django-admin/` | Not started |
+| TASK-002-07: Preserve data and verify WSL/Linux workflow | REQ-002-13 | Migration/verification scripts and status record | Existing suite, checks, migration check, verify.sh, scratch migration proof, row counts | Not started |

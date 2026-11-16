@@ -1,55 +1,52 @@
 # Spec 002 implementation plan
 
-Status: proposed; owner review required before implementation.
+Status: approved by owner 2026-11-16; implementation in progress.
 
-## Source and scope
+## Source review
 
-This plan uses the supplied Spec-Driven Development Plan dated 2026-11-16. The referenced `docs/crawler-spec.md` and `docs/platform-plan.md` were not present when this plan was written. The requirements in `spec.md` transcribe and make testable the Spec 002 summary: sign-in, invitations, two-factor authentication, global and page roles, audit log, and the UI shell. Before implementation, compare this plan with the missing platform UI plan and record any scope correction for owner approval.
+Read in full before implementation: `docs/crawler-spec.md`, `docs/platform-plan.md`, and `docs/spec-driven-plan.md`. The latter remains unchanged. The account and role implementation follows REQ-002-01 through REQ-002-13 in `spec.md`. Platform UI and permission differences are listed in `DEVIATIONS.md`.
 
-## Proposed technical approach
+## Approved decisions
 
-1. Keep Django's existing `django.contrib.auth` user model. Do not switch `AUTH_USER_MODEL` after the existing auth migrations; extend the built-in user using one-to-one account/security profile records and related role models.
-2. Require invitation acceptance for account creation. Generate high-entropy random invitation tokens, store only a keyed digest/hash, use constant-time comparison, enforce expiry/revocation/single use, and never include token values in audit metadata or logs. Use Django's configured email backend; local development may use the console backend.
-3. Define a small explicit global role set and page memberships as separate records. Put permission checks in shared server-side helpers and apply them to every view/action. Use Django groups/permissions where that makes authorization easier to inspect, but keep page scope explicit and testable.
-4. Add TOTP enrollment and verification with a maintained, reviewed library only after dependency and maintenance checks. Encrypt TOTP secrets at rest with a key derived from an environment-provided secret distinct from `SECRET_KEY`, or use an authenticated encryption library with a documented rotation story. Generate high-entropy recovery codes once, store salted hashes, and consume each atomically.
-5. Add an append-only audit model. Record actor (nullable for system events), action, target type/id, UTC timestamp, and allowlisted JSON metadata. Exclude passwords, invitation tokens, TOTP values, recovery codes, session IDs, and access tokens. Restrict mutation/deletion in application permissions and admin; test the service layer and database behavior. Document that SQLite/local administrator access remains an operational trust boundary.
-6. Build the shared responsive UI shell with accessible navigation and feedback. Deliver only account/security pages listed in the agreed platform plan: sign-in, invitation acceptance, 2FA setup/challenge, users/invitations, audit log, and my account. Do not build later-spec pages here.
-7. Add CSRF-protected forms, secure session/cookie settings for production, login throttling, generic authentication errors, password validators, and security headers. Keep development configuration usable without silently treating it as production-safe.
+- Use exactly the platform matrix for Admin, Scraper Operator, Page Manager, Approver, Editor, Viewer. Keep it in one data table read by `can()`.
+- Require TOTP on first sign-in for Admin and Page Manager; optional for others. Use recovery codes. The first `create_admin` account enrolls at first login. Supply `reset_2fa` for Admin recovery.
+- `InstagramPage` contains only name, immutable unique slug, and status default `practice`; no Instagram identity or credentials until Spec 008.
+- Invitation mail uses a configurable Django email backend with console default. Admin Users shows a copyable invite link. Real delivery is Spec 007.
+- Mount Django admin at `/django-admin/` for active superusers only.
 
-## Data model and migrations
+## Architecture
 
-Proposed additive tables: `UserProfile` (account state and security metadata), `Invitation` (digest, email, assigned global role, inviter, expiry, consumed/revoked timestamps), `GlobalRole` or explicit role choices, `PageMembership` (user, page identifier, role), `TOTPDevice` (encrypted secret and confirmed state), `RecoveryCode` (digest and consumed timestamp), and `AuditLog` (append-only event record). Exact tables and unique constraints should be settled after the owner chooses role definitions, 2FA policy, and page identity source.
+1. Keep Django's built-in user model. Add an `accounts` app for page records, memberships, invitations, TOTP/recovery state, and audit events. Use global Django Groups named `Admin` and `Scraper Operator`; page roles live on page membership records.
+2. Encode platform actions and role grants in one permission table/data structure. `can(user, action, page=None)` is the sole policy source for application views and actions. Express own-page scope explicitly. Test the complete matrix against the platform source.
+3. Decorate every view with a protected policy marker/check, or an explicit public marker for the allowed public endpoints. URL-walk tests inspect all resolved leaf callbacks, including included URLconfs and Django admin.
+4. Invitation tokens use high-entropy randomness, only a cryptographic digest at rest, 7-day expiry, single-use and revocation. The email backend is a setting, defaults to console, and invitation UI reveals a copyable acceptance URL only to Admin.
+5. Use TOTP with encrypted secret storage via an environment-provided Fernet key, not a repository secret. Use hashed, atomically consumed recovery codes. Enforce required enrollment on first login for Admin/Page Manager. `reset_2fa` clears enrollment safely and writes an audit event; first Admin is required to enroll again at next login.
+6. Model audit events as append-only through application services and Django admin permissions. Store safe allowlisted metadata only. Audit the required authentication, invitation, membership/role, deactivation, and 2FA actions.
+7. Build the responsive shell and only the Spec 002 pages. Keep Home's inbox empty; later workflow data and controls are outside this spec. Apply page ownership filters to Page Manager audit views.
+8. Configure lockout after five failed attempts for 15 minutes, configurable idle session expiry, logout/session invalidation, CSRF protection, and secure production cookie settings without breaking local development.
 
-Do not modify or delete crawler/Event/Host/InstagramPost records. Migrations must be additive, run on a fresh test DB and a copy of the active DB, and preserve all existing rows. Back up with `scripts/backup_db.sh` before the first active migration. Reverse migrations may remove only Spec 002's newly added tables; first prove reverse on a scratch copy. Do not reverse on the active DB without separate owner authorization.
+## Acceptance-test-first sequence
 
-## Test-first sequence
+1. Add the exhaustive URL policy walk first. It must fail when any route callback lacks either a public marker or protected check. Add explicit policy markers to existing and new routes only after the failing test demonstrates the gap.
+2. Write tests for role data and `can()` from the exact platform matrix, including own-page and cross-page cases, slug immutability, and practice default.
+3. Write auth/invitation tests: anonymous denial, sign-in/logout, no public registration, 7-day expiry, single use, revocation, token hash, backend setting, and Admin-only copyable URL.
+4. Write 2FA tests: required first-login enrollment for Admin/Page Manager, optional other roles, encrypted TOTP storage, one-use hashed recovery codes, reset command and audit record.
+5. Write lockout, idle timeout, deactivation/session invalidation, audit redaction and append-only tests.
+6. Write role-scoped UI tests for shell, Home, Users, Audit log, My account, and `/django-admin/` superuser restrictions.
+7. Run existing and new tests plus `manage.py check`, migration check, secret scan, and `scripts/verify.sh`. Verify fresh-db migration and scratch forward/reverse; inspect active-data counts before/after.
 
-1. Add isolated Django client tests for anonymous access, login/logout, password changes, CSRF behavior, and session invalidation.
-2. Add invitation tests for valid, expired, revoked, reused, wrong-email, and concurrent acceptance; assert only token digests persist.
-3. Add role matrix tests for global and page-scoped allow/deny cases on each view and service action.
-4. Add TOTP/recovery tests for setup confirmation, valid/invalid challenge, one-time recovery use, hashing/encryption, and secret redaction.
-5. Add audit tests for success and denied actions, metadata redaction, ordering, and prohibited edits/deletes.
-6. Add template/accessibility smoke tests and responsive shell assertions.
-7. Run the full existing suite, Django check, migration check, secret scanner, changed-file Ruff, fresh-database migrations, and migration/reverse proof on scratch.
+## Database safety
 
-## Risks and mitigations
+Before any active database migration, create a SQLite online backup and verify integrity, table counts, and checksum. Current pre-implementation backup: `C:\Users\farha\Documents\LumaCrawlerBackups\luma_crawler_20261116T101806Z.sqlite3` (SHA-256 `3c35fef37bfeb9a441f248f40b0a38845b6fe50fda11a08c5d5c83d2b8130cfc`). Do not assume this is still the latest valid backup; take and verify a fresh one immediately before the first active migration. Preserve all existing crawler/event/post records. Run migration tests against disposable databases first; never reverse an active DB migration without separate authorization.
 
-- Existing built-in auth migrations make switching to a custom user model hazardous; keep `AUTH_USER_MODEL` unchanged.
-- Page identity is not yet modeled by the crawler and Meta connections belong to Spec 008; use an opaque local page record/key only if the owner approves, with no API connection in this spec.
-- 2FA enrollment, encryption-key loss, and recovery flows can lock out users; decide policy and document backup/rotation before implementation.
-- Email delivery requires provider credentials and may cost money; start with a console backend and do not send external email until configured and approved.
-- “Append-only” cannot withstand a database administrator editing SQLite directly; enforce application/admin controls and state this operational limit.
-- Authentication mistakes are high impact; use maintained dependencies, minimal custom cryptography, and focused security review.
+## Small commit sequence
 
-## Rollback
+Use requirement IDs in every commit message. Commit source/spec alignment first, then: `REQ-002-01,12` route policy and URL walk; `REQ-002-02..04` roles/pages/permissions; `REQ-002-05` invitation; `REQ-002-06` TOTP/recovery; `REQ-002-07,08` sessions/audit; `REQ-002-09..11` UI and admin path; `REQ-002-13` final preservation and portability verification. Keep each commit narrowly scoped and the working tree clean at completion.
 
-Before applying a migration to the active database, create and verify a fresh online backup. Test forward and reverse migration on a scratch copy. If rollout fails, stop the app, preserve the current DB, and restore only through the documented restore procedure after verifying the backup. Remove only Spec 002 code/data on scratch during rollback proof. Never delete users, audit history, or active DB tables to resolve an implementation issue without a new explicit owner decision.
+## Risks
 
-## Owner decisions required before implementation
-
-1. Confirm role matrix and whether first-version page-level roles may be keyed to placeholder local pages until Spec 008 connects Meta pages.
-2. Choose 2FA rollout: mandatory for all users or mandatory for administrators with staged enforcement.
-3. Approve invitation email behavior: console-only in development, with production email deferred until provider configuration is explicitly authorized.
-4. Supply/review `docs/platform-plan.md` and `docs/crawler-spec.md`, or confirm this proposed account page list is the complete Spec 002 scope.
-
-No application/model/migration code should be changed until this plan and those decisions are reviewed.
+- Keep the existing Django user model to avoid unsafe auth migration changes.
+- Protect the Fernet key outside source control and document recovery/rotation implications.
+- SQLite application-level append-only controls do not prevent direct database administrator edits; document the operational trust boundary.
+- Enforce page scoping in server-side checks and query filters, not only navigation.
+- Any mismatch found during coding is recorded in `DEVIATIONS.md`; stop the affected work instead of inferring behavior.

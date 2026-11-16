@@ -1,24 +1,11 @@
 # Spec 002 status
 
-Status: draft; implementation has not started.
+Status: approved plan; implementation in progress (2026-11-16).
 
-The owner asked to start Spec 002 after closing the pending Spec 001 work. Spec 001's approved active database updates are complete and verified. This folder contains the proposed requirements, plan, and task breakdown.
+The owner approved implementation after supplying `docs/crawler-spec.md` and `docs/platform-plan.md`, which were read in full alongside the unchanged `docs/spec-driven-plan.md`. Approved decisions are captured in `spec.md` and `plan.md`; source/UI phase differences are recorded in `DEVIATIONS.md`. No open planning questions remain.
 
-No application code, model, migration, or active data was changed for Spec 002. The supplied plan requires the owner to review `plan.md` before work that changes models or touches security/account behavior. The referenced `docs/crawler-spec.md` and `docs/platform-plan.md` are not present in the workspace, so the proposed UI scope is based on the Spec 002 summary in `docs/spec-driven-plan.md` and needs confirmation against the original platform plan.
+The pre-implementation SQLite online backup is `C:\Users\farha\Documents\LumaCrawlerBackups\luma_crawler_20261116T101806Z.sqlite3`, SHA-256 `3c35fef37bfeb9a441f248f40b0a38845b6fe50fda11a08c5d5c83d2b8130cfc`. A fresh verified backup is required immediately before any migration against the active DB.
 
-## Verification
+Baseline before Spec 002 code: 92 tests passed with Django 5.2.19; `manage.py check` reported no issues; `makemigrations --check --dry-run` reported no changes. The isolated environment is `C:\Users\farha\.venvs\luma-crawler-spec002`.
 
-Planning-only files; no Spec 002 implementation tests exist yet. Spec 001 final checks after its active updates:
-
-```text
-python -m pytest -q: 92 passed
-python manage.py check: no issues
-python manage.py makemigrations --check --dry-run: no changes detected
-python scripts/check_secrets.py: passed
-Ruff on changed Python files: passed
-scripts/test_restore.sh <pre-update backup>: 19 tables; integrity_check=ok
-```
-
-## Next step
-
-Owner reviews `plan.md`, supplies or confirms the missing source documents, and answers the four decisions listed there. After approval, implement test-first in the order in `tasks.md`. Do not mark this spec accepted; acceptance belongs to the owner.
+Implementation has not started. The first acceptance test is the REQ-002-12 URL walk. No active database migration has been run for Spec 002.
