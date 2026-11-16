@@ -4,7 +4,7 @@ Reviewed against `docs/platform-plan.md` sections “Roles and permissions” an
 
 ## Roles and permissions
 
-- No permission-matrix differences. The implementation uses the six platform roles and grants exactly as written, stored in one table that `can()` reads (REQ-002-04).
+- No permission-matrix differences. The approved Spec contains the exact capability table, and implementation uses the six platform roles and grants as written, stored in one table that `can()` reads (REQ-002-04).
 - Platform Admin remains a platform group and is not Django superuser. Django's separate built-in admin is moved to `/django-admin/` and limited to active superusers.
 - Page Manager's ability to invite within owned pages remains represented in the permission data. The Spec 002 Users interface is Admin-only; a page-scoped Team/invitation UI is deferred to the later workflow that owns it.
 - The page model is deliberately narrower than a full connected Instagram page: name, immutable unique slug, practice-default status only. This follows the approved decision to defer Instagram identity, usernames, and credentials to Spec 008.

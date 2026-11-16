@@ -24,6 +24,25 @@ Provide secure, invitation-only accounts, page-scoped permissions, auditable sec
 - REQ-002-12 Add an automated URL-walk acceptance test that fails for every URL whose view lacks either an explicit public marker or a protected permission check. Cover function views, class-based views, included URLconfs, and Django admin.
 - REQ-002-13 Preserve existing crawler/event/post data and WSL/Linux support. Add no code, credentials, dependency, or network path that reaches Instagram, Meta, or publishing.
 
+### REQ-002-04 permission data table
+
+Capabilities are rows; grants below reproduce `docs/platform-plan.md` exactly. “Own pages” means the relevant action is limited to pages where the user has the page role indicated by that row.
+
+| Capability | Admin | Scraper Operator | Page Manager | Approver | Editor | Viewer |
+| --- | --- | --- | --- | --- | --- | --- |
+| Manage users, roles and invitations | Yes | No | Invite to own pages | No | No | No |
+| Connect or reconnect an Instagram account | Yes | No | Own pages | No | No | No |
+| Run, pause and schedule the scraper | Yes | Yes | No | No | No | No |
+| Submit missed URLs | Yes | Yes | Yes | No | No | No |
+| Browse events and hosts | Yes | Yes | Yes | Yes | Yes | Yes |
+| Edit routing rules, templates, schedule and caps | Yes | No | Own pages | No | No | No |
+| Create and edit drafts | Yes | No | Own pages | Own pages | Own pages | No |
+| Approve or reject posts | Yes | No | Own pages | Own pages | No | No |
+| Post now, move or cancel scheduled posts | Yes | No | Own pages | Own pages | No | No |
+| Mark a host as opted out | Yes | Yes | Own pages | No | No | No |
+| View analytics | Yes | Yes | Own pages | Own pages | Own pages | Own pages |
+| View the audit log | Yes | No | Own pages | No | No | No |
+| Proxies, system settings, backups | Yes | No | No | No | No | No |
 ## Acceptance criteria
 
 - AC-002-01 / REQ-002-01, 11, 12: Every resolved route has an explicit access policy; protected pages deny anonymous and unauthorized clients. Django admin is only at `/django-admin/` and requires active superuser status.
