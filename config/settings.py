@@ -30,13 +30,14 @@ DEBUG = env("DJANGO_DEBUG")
 ALLOWED_HOSTS = env("ALLOWED_HOSTS")
 
 INSTALLED_APPS = [
-    "django.contrib.admin",
+    "accounts.admin_config.SuperuserAdminConfig",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "lumacrawl",
+    "accounts.apps.AccountsConfig",
 ]
 
 MIDDLEWARE = [
@@ -45,6 +46,8 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "accounts.middleware.IdleSessionTimeoutMiddleware",
+    "accounts.middleware.RequiredTwoFactorMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -62,6 +65,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "accounts.context_processors.platform_flags",
             ],
         },
     },
@@ -101,6 +105,19 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+EMAIL_BACKEND = env(
+    "ACCOUNT_EMAIL_BACKEND",
+    default="django.core.mail.backends.console.EmailBackend",
+)
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="luma-platform@localhost")
+ACCOUNT_FERNET_KEY = env("ACCOUNT_FERNET_KEY", default="")
+ACCOUNT_INVITATION_BASE_URL = env("ACCOUNT_INVITATION_BASE_URL", default="http://localhost:8000")
+ACCOUNT_IDLE_TIMEOUT_SECONDS = env.int("ACCOUNT_IDLE_TIMEOUT_SECONDS", default=1800)
+SESSION_SAVE_EVERY_REQUEST = True
+SECURE_REFERRER_POLICY = "no-referrer"
+SECURE_CONTENT_TYPE_NOSNIFF = True
+X_FRAME_OPTIONS = "DENY"
 
 # ── Crawler settings (read by crawler/settings.py too) ──────────────────────
 CRAWLER_CONTACT_EMAIL = env("CRAWLER_CONTACT_EMAIL", default="admin@example.com")
