@@ -40,6 +40,20 @@ def parse_event(next_data: dict, *, api_data=None, open_graph=None, ld_json=None
     hosts_raw = data_raw.get("hosts", event_raw.get("hosts", []))
     if isinstance(hosts_raw, dict):
         hosts_raw = list(hosts_raw.values())
+    creator_id = event_raw.get("user_api_id") or (data_raw.get("calendar") or {}).get("personal_user_api_id")
+
+    def _host_refs(items):
+        refs = []
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            ref = _extract_host_ref(item)
+            if creator_id:
+                ref["role"] = "creator" if ref.get("luma_id") == creator_id else "co-host"
+            refs.append(ref)
+        return refs
+
+    host_refs = _host_refs(hosts_raw)
 
     # Location
     # Luma currently uses geo_address_info for event location; retain older
@@ -99,7 +113,7 @@ def parse_event(next_data: dict, *, api_data=None, open_graph=None, ld_json=None
         "calendar_luma_id": _first(calendar_raw, "api_id", "id") if calendar_raw else None,
         "calendar": calendar_raw or None,
         "calendar_slug": _first(calendar_raw, "slug") if calendar_raw else None,
-        "hosts": [_extract_host_ref(h) for h in hosts_raw if isinstance(h, dict)],
+        "hosts": host_refs,
         "raw_json": data_raw,
         "partial": partial,
     }

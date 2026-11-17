@@ -34,6 +34,16 @@ def parse_list_entry(entry: dict, discovered_via: str) -> dict | None:
     ticket = entry.get("ticket_info") or {}
     calendar = entry.get("calendar") if isinstance(entry.get("calendar"), dict) else {}
     hosts = entry.get("hosts") if isinstance(entry.get("hosts"), list) else []
+    creator_id = event.get("user_api_id") or calendar.get("personal_user_api_id")
+
+    host_refs = []
+    for host in hosts:
+        if not isinstance(host, dict):
+            continue
+        ref = _extract_host_ref(host)
+        if creator_id:
+            ref["role"] = "creator" if ref.get("luma_id") == creator_id else "co-host"
+        host_refs.append(ref)
 
     slug = _first(event, "url", "slug") or ""
     return {
@@ -67,7 +77,7 @@ def parse_list_entry(entry: dict, discovered_via: str) -> dict | None:
         "tags": entry.get("tags") or [],
         "calendar_luma_id": _first(calendar, "api_id") or _first(event, "calendar_api_id"),
         "calendar": calendar or None,
-        "hosts": [_extract_host_ref(h) for h in hosts if isinstance(h, dict)],
+        "hosts": host_refs,
         "discovered_via": discovered_via,
         "partial": True,
         "raw_json": entry,

@@ -160,6 +160,44 @@ class TestSpiderRouting:
         assert requests[0].meta["sweep_page"] == 2
         assert "pagination_cursor=cursor-calendar-2" in requests[0].url
 
+    def test_list_entry_assigns_creator_and_cohost_roles(self):
+        entry = load("api_calendar_past_page1")["entries"][0]
+        entry["hosts"][1]["api_id"] = "usr-cohost"
+        event = parse_list_entry(entry, "profile")
+        roles = {host["luma_id"]: host["role"] for host in event["hosts"]}
+        assert roles["usr-fixture-host-host"] == "creator"
+        assert roles["usr-cohost"] == "co-host"
+
+    def test_event_page_assigns_creator_and_cohost_roles(self):
+        from crawler.parsers.event import parse_event
+        data = parse_event(load("event"))
+        roles = {host["luma_id"]: host["role"] for host in data["hosts"]}
+        assert "creator" in roles.values()
+        assert "co-host" in roles.values()
+
+    def test_provenance_is_inferred_from_discovery_parent(self):
+        from lumacrawl.models import CrawlTarget
+
+        parent = CrawlTarget.objects.create(
+            url="https://luma.com/user/alice", kind=CrawlTarget.KIND_HOST_PROFILE,
+        )
+        child = CrawlTarget.objects.create(
+            url="https://luma.com/evt", kind=CrawlTarget.KIND_EVENT,
+            discovered_from=parent,
+        )
+        spider = LumaSpider()
+        assert spider._discovered_via_for_target(child.pk) == "profile"
+
+    def test_manual_submission_provenance(self):
+        from lumacrawl.models import CrawlTarget
+
+        target = CrawlTarget.objects.create(
+            url="https://luma.com/evt", kind=CrawlTarget.KIND_EVENT,
+            source=CrawlTarget.SOURCE_MANUAL, manual_submission_id=5,
+        )
+        spider = LumaSpider()
+        assert spider._discovered_via_for_target(target.pk) == "manual"
+
     def test_last_page_does_not_request_more(self):
         spider = LumaSpider()
         meta = {
