@@ -23,6 +23,10 @@ Started test-first. Active database pre-migration inventory:
 - 18 `CrawlRun` rows; none unfinished.
 - No migration or active database write has occurred yet.
 
+The audit's 204 India events and 257 India-linked hosts are subsets of the database totals: the database contains 2,358 events and 2,765 hosts overall. All 2,306 legacy host targets were profiles (441 matched `Host.kind=user`; the other 1,865 used `/user/`); none matched a calendar Host or calendar route.
+
+The default `CrawlScope` will be verified in TASK-003-03 to reproduce the current India-only discovery behavior (India, with the existing country aliases).
+
 ### Backup and migration evidence
 
 Fresh SQLite online backup, stored outside the repository before any migration:
