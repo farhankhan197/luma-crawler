@@ -55,64 +55,20 @@ def is_api_url(url: str) -> bool:
     parsed = urlparse(url.lower())
     return parsed.netloc == "api.luma.com"
 
-PAGE_KIND_DISCOVER = "discover"
-PAGE_KIND_CITY = "city"
-PAGE_KIND_CATEGORY = "category"
-PAGE_KIND_EVENT = "event"
-PAGE_KIND_HOST = "host"
-PAGE_KIND_CALENDAR = "calendar"
-PAGE_KIND_UNKNOWN = "unknown"
+from crawler.parsers.classifier import (  # noqa: E402,F401
+    PAGE_KIND_DISCOVER,
+    PAGE_KIND_CITY,
+    PAGE_KIND_CATEGORY,
+    PAGE_KIND_EVENT,
+    PAGE_KIND_HOST,
+    PAGE_KIND_CALENDAR,
+    PAGE_KIND_UNKNOWN,
+    classify,
+)
 
 def classify_page(next_data: dict) -> str:
-    """
-    Classify a Luma page from its __NEXT_DATA__ shape.
-
-    Real structure (all pages):
-      props.pageProps.initialData
-        .kind  -> "event" | "discover-place" | "calendar" | None
-        (other keys depend on page type)
-    """
-    if not next_data:
-        return PAGE_KIND_UNKNOWN
-
-    page_props = next_data.get("props", {}).get("pageProps", {})
-    initial = page_props.get("initialData", {})
-
-    # Current location/category discovery pages use pageProps.place,
-    # pageProps.categoryPage, and pageProps.initialEvents.
-    if isinstance(page_props.get("initialEvents"), list):
-        if page_props.get("categoryPage"):
-            return PAGE_KIND_CATEGORY
-        if page_props.get("place"):
-            return PAGE_KIND_CITY
-
-    if not initial:
-        return PAGE_KIND_UNKNOWN
-
-    kind = initial.get("kind")
-
-    if kind == "event":
-        return PAGE_KIND_EVENT
-
-    if kind == "discover-place":
-        return PAGE_KIND_CITY
-
-    if kind == "calendar":
-        return PAGE_KIND_CALENDAR
-
-    # Discover page: has 'places' and 'categories' lists
-    if "places" in initial or "categories" in initial:
-        return PAGE_KIND_DISCOVER
-
-    # Host profile: has 'user' dict (no 'kind' key)
-    if "user" in initial:
-        return PAGE_KIND_HOST
-
-    # Category page check
-    if kind == "category":
-        return PAGE_KIND_CATEGORY
-
-    return PAGE_KIND_UNKNOWN
+    """Classify a Luma page from its ``__NEXT_DATA__`` shape."""
+    return classify(next_data)
 
 LUMA_BASE = "https://luma.com"
 LUMA_API_BASE = "https://api.luma.com"

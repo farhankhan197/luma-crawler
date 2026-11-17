@@ -5,7 +5,7 @@ Status: in progress (started 2026-11-17)
 | Task | Requirement IDs | Files/area | Verification | Status |
 |---|---|---|---|---|
 | TASK-004-01: Capture live payloads, sanitize fixtures, document field paths and paging | REQ-004-01 | `docs/luma_payloads.md`, `tests/fixtures/live/` | Robots recorded; no 403/429; every Event field mapped or marked absent; both route paging contracts written down | Complete; verified 2026-11-17 |
-| TASK-004-02: JSON-shape classifier with fixture tests | REQ-004-02 | `crawler/parsers/classifier.py`, `tests/test_spec004_classifier.py` | Five fixtures classify correctly; event fixture submitted as calendar detected as mismatch | Pending |
+| TASK-004-02: JSON-shape classifier with fixture tests | REQ-004-02 | `crawler/parsers/classifier.py`, `crawler/urls.py`, `tests/test_spec004_classifier.py` | Five fixtures classify correctly; event fixture submitted as calendar detected as mismatch | Complete; verified 2026-11-17 |
 | TASK-004-03: Calendar and profile sweeps with paging and event upsert | REQ-004-03, 04, 08 | `crawler/parsers/host.py`, `crawler/spiders/luma.py`, `crawler/pipelines.py`, tests | Mock server three-page sweep; both routes merge once | Pending |
 | TASK-004-04: `enqueue_host_sweeps` dry run and idempotent `--apply` | REQ-004-05 | `lumacrawl/management/commands/enqueue_host_sweeps.py`, tests | Dry run changes nothing; apply creates once, second run no-op | Pending |
 | TASK-004-05: Host completion fields, retry-before-recrawl | REQ-004-06 | Model, migration, spider, tests | Forced last-page error leaves flag false and queues retry; clean retry sets true | Pending |
