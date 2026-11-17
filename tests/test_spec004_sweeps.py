@@ -198,6 +198,34 @@ class TestSpiderRouting:
         spider = LumaSpider()
         assert spider._discovered_via_for_target(target.pk) == "manual"
 
+    def test_first_page_queues_event_detail_targets(self):
+        spider = LumaSpider()
+        meta = {
+            "sweep_route": "profile", "sweep_api_id": "usr-1",
+            "sweep_host_luma_id": "usr-1", "sweep_period": "past",
+            "sweep_page": 1, "depth": 1, "source_url": "https://luma.com/user/alice",
+        }
+        response = self._response("https://api.luma.com/user/profile/events-hosting", meta)
+        results = list(spider._handle_sweep_api(response, load("api_profile_past_page1")))
+        event_frontiers = [r for r in results if isinstance(r, FrontierItem) and r["kind"] == "event"]
+        assert len(event_frontiers) == 2
+        assert all(r["requeue"] for r in event_frontiers)
+
+    def test_partial_existing_event_is_requeued_but_full_one_is_not(self):
+        from lumacrawl.models import Event
+
+        spider = LumaSpider()
+        partial = parse_list_entry(load("api_profile_past_page1")["entries"][0], "profile")
+        Event.objects.create(
+            luma_id=partial["luma_id"], slug=partial["slug"], url=partial["url"],
+            is_partial=True,
+        )
+        results = list(spider._enqueue_swept_event_detail(partial, "https://luma.com/user/alice", 1))
+        assert len(results) == 1 and results[0]["requeue"] is True
+
+        Event.objects.filter(luma_id=partial["luma_id"]).update(is_partial=False)
+        assert list(spider._enqueue_swept_event_detail(partial, "https://luma.com/user/alice", 1)) == []
+
     def test_last_page_does_not_request_more(self):
         spider = LumaSpider()
         meta = {

@@ -10,9 +10,9 @@ Status: in progress (started 2026-11-17)
 | TASK-004-04: `enqueue_host_sweeps` dry run and idempotent `--apply` | REQ-004-05 | `lumacrawl/management/commands/enqueue_host_sweeps.py`, `tests/test_spec004_enqueue.py` | Dry run changes nothing; apply creates once, second run no-op | Complete; verified 2026-11-17 |
 | TASK-004-05: Host completion fields, retry-before-recrawl | REQ-004-06 | Model, migration, spider, `tests/test_spec004_sweeps.py` | Forced last-page error leaves flag false and queues retry; clean retry sets true | Complete; verified 2026-11-17 |
 | TASK-004-06: Provenance, host roles, co-host enqueue inside scope | REQ-004-07 | Model, parser, pipeline, spider, tests | `discovered_via` correct; every listed host linked with role; co-hosts sweepable | Complete; verified 2026-11-17 |
-| TASK-004-07: Partial list records and detail queueing | REQ-004-09 | Pipeline, spider, model, tests | Partial flagged; detail target queued; flag clears | Pending |
+| TASK-004-07: Partial list records and detail queueing | REQ-004-09 | Pipeline, spider, model, tests | Partial flagged; detail target queued; flag clears | Complete; verified 2026-11-17 |
 | TASK-004-08: Opt-out fields and `exclude_host` | REQ-004-10 | Model, command, tests | Excluded host profile stays empty on next crawl | Pending |
-| TASK-004-09: Confirm content hash and change-only snapshots | REQ-004-11 | `crawler/pipelines.py`, tests | Title change creates one snapshot; no change creates none | Pending |
+| TASK-004-09: Confirm content hash and change-only snapshots | REQ-004-11 | `crawler/pipelines.py`, tests | Title change creates one snapshot; no change creates none | Complete; verified 2026-11-17 |
 | TASK-004-10: Events, Event detail, Hosts, Host detail pages | REQ-004-12 | URLs, views, templates, exports, tests | Filters/search work; CSV/Excel stream; Re-sweep role-gated | Pending |
 | TASK-004-11: Data quality page and fix actions | REQ-004-13 | Views, templates, services, tests | Seeded problems counted; each fix runs its command | Pending |
 | TASK-004-12: Backup, migrate, enqueue, verify, report | all | STATUS.md, DEVIATIONS.md | Full verification; disposable migration proof; dry run then apply | Pending |
