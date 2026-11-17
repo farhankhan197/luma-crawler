@@ -1,0 +1,11 @@
+{% extends "accounts/base.html" %}
+{% block title %}Proxies · Luma platform{% endblock %}
+{% block breadcrumb %}Proxies{% endblock %}
+{% block content %}
+<h1>Proxy management</h1>
+<section class="card"><p>Imported proxies: {{ proxy_count }}. Proxies are off by default.</p>
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="toggle"><input type="hidden" name="enabled" value="{{ enabled|yesno:'true,false' }}"><button type="submit">{% if enabled %}Disable proxies{% else %}Enable proxies{% endif %}</button></form>
+<form method="post" enctype="multipart/form-data">{% csrf_token %}<input type="hidden" name="action" value="import"><label for="csv">Upload proxy CSV</label><input id="csv" name="csv" type="file" accept=".csv,text/csv"><label for="csv-path">Or server CSV path</label><input id="csv-path" name="csv_path" value="{{ proxy_csv_path }}"><button type="submit">Import proxy CSV</button></form></section>
+<section class="card"><table><thead><tr><th>Proxy</th><th>Anonymity</th><th>Score</th><th>Success/fail</th><th>Active</th><th>Action</th></tr></thead><tbody>
+{% for proxy in proxies %}<tr><td>{{ proxy.url }} · {{ proxy.country }}</td><td>{{ proxy.anonymity }}</td><td>{{ proxy.score|floatformat:2 }}</td><td>{{ proxy.success_count }}/{{ proxy.fail_count }}</td><td>{{ proxy.active|yesno:"Yes,No" }}</td><td><form method="post">{% csrf_token %}<input type="hidden" name="proxy_id" value="{{ proxy.pk }}"><button name="action" value="{% if proxy.active %}deactivate{% else %}activate{% endif %}">{% if proxy.active %}Deactivate{% else %}Activate{% endif %}</button></form></td></tr>{% empty %}<tr><td colspan="6">No proxies imported.</td></tr>{% endfor %}</tbody></table></section>
+{% endblock %}

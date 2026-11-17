@@ -6,6 +6,7 @@ Main Luma crawler spider.
 from __future__ import annotations
 import json
 import logging
+import re
 from datetime import timedelta
 
 import scrapy
@@ -70,7 +71,12 @@ class LumaSpider(scrapy.Spider):
         self.crawl_run_id = int(crawl_run_id) if crawl_run_id else None
         self._pages_fetched = 0
         self._new_events = 0
+        self._changed_events = 0
         self._new_hosts = 0
+        self._control_poll_scheduled = False
+        self._scope_countries = ["IN"]
+        self._scope_cities = []
+        self._scope_categories = []
 
     @classmethod
     def from_crawler(cls, crawler, *args, **kwargs):
@@ -84,6 +90,12 @@ class LumaSpider(scrapy.Spider):
         yield from self._claim_and_yield_batch()
 
     def spider_idle(self, spider):
+        state = self._read_run_control()
+        if state == "stopped":
+            raise CloseSpider("operator_stopped")
+        if state == "paused":
+            self._schedule_control_poll()
+            raise DontCloseSpider
         requests = list(self._claim_and_yield_batch())
         if requests:
             for req in requests:
@@ -92,6 +104,40 @@ class LumaSpider(scrapy.Spider):
         else:
             logger.info("LumaSpider: frontier exhausted")
             raise CloseSpider("frontier_exhausted")
+
+    def _read_run_control(self):
+        if not self.crawl_run_id:
+            return "running"
+        from django.utils import timezone
+        from lumacrawl.models import CrawlControl, CrawlRun
+
+        control = CrawlControl.objects.filter(pk=1).only("state").first()
+        CrawlRun.objects.filter(pk=self.crawl_run_id, active_slot=1).update(heartbeat_at=timezone.now())
+        return control.state if control else "stopped"
+
+    def _schedule_control_poll(self):
+        if self._control_poll_scheduled:
+            return
+        from twisted.internet import reactor
+
+        self._control_poll_scheduled = True
+        reactor.callLater(1, self._wake_from_control)
+
+    def _wake_from_control(self):
+        self._control_poll_scheduled = False
+        state = self._read_run_control()
+        if state == "paused":
+            self._schedule_control_poll()
+            return
+        if state == "stopped":
+            self.crawler.engine.close_spider(self, reason="operator_stopped")
+            return
+        requests = list(self._claim_and_yield_batch())
+        if requests:
+            for request in requests:
+                self.crawler.engine.crawl(request)
+        else:
+            self.crawler.engine.close_spider(self, reason="frontier_exhausted")
 
     def spider_closed(self, spider, reason):
         self._finish_crawl_run()
@@ -119,7 +165,13 @@ class LumaSpider(scrapy.Spider):
     def _claim_and_yield_batch(self):
         from django.conf import settings
         from django.utils import timezone
-        from lumacrawl.models import CrawlTarget
+        from lumacrawl.models import CrawlControl, CrawlRun, CrawlTarget
+
+        if self.crawl_run_id:
+            control = CrawlControl.objects.filter(pk=1).only("state").first()
+            CrawlRun.objects.filter(pk=self.crawl_run_id, active_slot=1).update(heartbeat_at=timezone.now())
+            if not control or control.state != CrawlControl.STATE_RUNNING:
+                return
 
         if self.max_pages and self._pages_fetched >= self.max_pages:
             logger.info("max_pages=%d reached, stopping", self.max_pages)
@@ -161,6 +213,34 @@ class LumaSpider(scrapy.Spider):
             ).order_by("-priority", "depth", "id")
         )
 
+        # The stored default is the existing India-only crawler boundary. Scope
+        # is read at each claim so an operator's change takes effect promptly.
+        if self.crawl_run_id:
+            from lumacrawl.models import CrawlScope
+
+            scope = CrawlScope.current()
+            countries = list(scope.countries if scope else ["IN"])
+            self._scope_countries = countries
+            aliases = {str(value).strip().casefold() for value in countries}
+            country_aliases = set(aliases)
+            if aliases & {"in", "india", "bharat", "भारत"}:
+                country_aliases |= {"in", "india", "bharat", "भारत"}
+            if countries:
+                country_q = models.Q(country__iexact="")
+                for alias in country_aliases:
+                    country_q |= models.Q(country__iexact=alias)
+                target_query = target_query.filter(
+                    ~models.Q(kind=CrawlTarget.KIND_EVENT) | country_q
+                ).filter(
+                    ~models.Q(kind__in=(CrawlTarget.KIND_HOST_PROFILE, CrawlTarget.KIND_HOST_CALENDAR))
+                    | country_q
+                    | models.Q(discovered_from__kind=CrawlTarget.KIND_EVENT, discovered_from__country__in=list(country_aliases))
+                )
+            allowed_cities = {str(value).strip().casefold() for value in (scope.cities if scope else []) if str(value).strip()}
+            self._scope_cities = list(allowed_cities)
+            allowed_categories = {str(value).strip().casefold() for value in (scope.categories if scope else []) if str(value).strip()}
+            self._scope_categories = list(allowed_categories)
+
         if self.only_filter == "events":
             target_query = target_query.filter(kind__in=(
                 CrawlTarget.KIND_EVENT, CrawlTarget.KIND_SEED, CrawlTarget.KIND_CITY,
@@ -177,6 +257,8 @@ class LumaSpider(scrapy.Spider):
                 CrawlTarget.KIND_HOST_CALENDAR,
                 CrawlTarget.KIND_CALENDAR,
             ))
+        elif self.only_filter == "manual_queue":
+            target_query = target_query.filter(source=CrawlTarget.SOURCE_MANUAL)
 
         targets = list(target_query[:batch_size])
 
@@ -218,6 +300,26 @@ class LumaSpider(scrapy.Spider):
         depth = response.meta.get("target_depth", 0)
 
         self._mark_done(target_id, response.status, canonical_url)
+
+        if target_id:
+            from lumacrawl.models import CrawlTarget, UrlSubmission
+
+            target = CrawlTarget.objects.filter(pk=target_id).first()
+            if target and target.manual_submission_id:
+                actual_kind = {
+                    PAGE_KIND_EVENT: CrawlTarget.KIND_EVENT,
+                    PAGE_KIND_CALENDAR: CrawlTarget.KIND_HOST_CALENDAR,
+                    PAGE_KIND_HOST: CrawlTarget.KIND_HOST_PROFILE,
+                    PAGE_KIND_CITY: CrawlTarget.KIND_CITY,
+                    PAGE_KIND_CATEGORY: CrawlTarget.KIND_CATEGORY,
+                }.get(classify_page(extract_next_data(response.text)))
+                if actual_kind and actual_kind != target.kind:
+                    UrlSubmission.objects.filter(pk=target.manual_submission_id).update(
+                        status=UrlSubmission.STATUS_TYPE_MISMATCH,
+                        error_message=f"Page content was {actual_kind}, not {target.kind}.",
+                    )
+                    CrawlTarget.objects.filter(pk=target.pk).update(status=CrawlTarget.STATUS_BLOCKED)
+                    return
 
         # JSON API responses (from api.luma.com)
         content_type = response.headers.get("Content-Type", b"").decode()
@@ -278,7 +380,10 @@ class LumaSpider(scrapy.Spider):
         for event_stub in data.get("events", []):
             yield from self._enqueue_event_stub(event_stub, url, depth + 1)
         for city in data.get("cities", []):
-            if city.get("slug") and _is_india(city.get("country")):
+            city_slug = str(city.get("slug") or "").casefold()
+            country_allowed = _country_in_scope(city.get("country"), self._scope_countries)
+            city_allowed = not self._scope_cities or city_slug in self._scope_cities
+            if city_slug and country_allowed and city_allowed:
                 yield FrontierItem(
                     url=f"https://luma.com/{city['slug']}",
                     kind="city", luma_id=city.get("api_id", ""),
@@ -286,7 +391,9 @@ class LumaSpider(scrapy.Spider):
                     priority=50, depth=depth + 1, discovered_from_url=url,
                 )
                 for cat in data.get("categories", []):
-                    if cat.get("slug"):
+                    category_slug = str(cat.get("slug") or "").casefold()
+                    category_allowed = not self._scope_categories or category_slug in self._scope_categories
+                    if category_slug and category_allowed:
                         yield FrontierItem(
                             url=f"https://luma.com/discover/{city['slug']}/{cat['slug']}",
                             kind="category", luma_id=cat.get("api_id", ""),
@@ -330,9 +437,25 @@ class LumaSpider(scrapy.Spider):
         # Restrict stored events and host expansion to events located in India.
         # Luma may provide either the ISO country code or a country name.
         country = data.get("country")
-        if not _is_india(country):
-            logger.debug("Skipping non-India event at %s (country=%r)", url, data.get("country"))
+        if not _country_in_scope(country, self._scope_countries):
+            logger.debug("Skipping out-of-scope event at %s (country=%r)", url, country)
             return
+        page_props = next_data.get("props", {}).get("pageProps", {})
+        city = page_props.get("place", {}) or page_props.get("city", {}) or {}
+        city_slug = str(city.get("slug") or "").casefold()
+        if self._scope_cities and city_slug and city_slug not in self._scope_cities:
+            logger.debug("Skipping event outside selected city scope: %s", city_slug)
+            return
+        category_page = page_props.get("categoryPage", {}) or {}
+        category = category_page.get("category", {}) or page_props.get("category", {}) or {}
+        category_slug = str(category.get("slug") or "").casefold()
+        if self._scope_categories and category_slug and category_slug not in self._scope_categories:
+            logger.debug("Skipping event outside selected category scope: %s", category_slug)
+            return
+
+        from lumacrawl.models import Event
+        existing_event = Event.objects.filter(luma_id=data.get("luma_id")).first()
+        previous_hash = existing_event.content_hash if existing_event else None
 
         item = EventItem()
         for field in EventItem.fields:
@@ -340,7 +463,10 @@ class LumaSpider(scrapy.Spider):
                 item[field] = data[field]
         item["source_url"] = url
         yield item
-        self._new_events += 1
+        if existing_event is None:
+            self._new_events += 1
+        elif previous_hash != Event.compute_hash(data.get("raw_json", {})):
+            self._changed_events += 1
 
         if depth < self.max_depth:
             for host_ref in data.get("hosts", []):
@@ -350,7 +476,7 @@ class LumaSpider(scrapy.Spider):
                     yield FrontierItem(
                         url=host_url(host_identifier), kind="host",
                         luma_id=host_ref.get("luma_id", ""),
-                        country="IN",
+                        country=country or "IN",
                         priority=60, depth=depth + 1, discovered_from_url=url,
                     )
 
@@ -471,21 +597,34 @@ class LumaSpider(scrapy.Spider):
     def _finish_crawl_run(self):
         if not self.crawl_run_id:
             return
-        from django.utils import timezone
-        from lumacrawl.models import CrawlRun
+        from lumacrawl.run_control import update_run_stats
         try:
-            run = CrawlRun.objects.get(id=self.crawl_run_id)
-            run.finished_at = timezone.now()
-            run.stats.update({
-                "pages_fetched": self._pages_fetched,
-                "events_new": self._new_events,
-                "hosts_discovered": self._new_hosts,
-            })
-            run.save(update_fields=["finished_at", "stats"])
+            update_run_stats(
+                self.crawl_run_id, pages_fetched=self._pages_fetched,
+                events_new=self._new_events, events_changed=self._changed_events,
+                hosts_discovered=self._new_hosts,
+            )
         except Exception as exc:
             logger.error("Could not finish CrawlRun: %s", exc)
 
 
 def _is_india(country):
     return str(country or "").strip().casefold() in {"in", "india", "भारत", "bharat"}
+
+
+def _country_in_scope(country, countries):
+    aliases = {
+        "in": {"in", "india", "bharat", "भारत"},
+        "india": {"in", "india", "bharat", "भारत"},
+        "bharat": {"in", "india", "bharat", "भारत"},
+        "भारत": {"in", "india", "bharat", "भारत"},
+    }
+    value = str(country or "").strip().casefold()
+    allowed = {str(item).strip().casefold() for item in countries or []}
+    if not allowed:
+        return True
+    for item in allowed:
+        if value in aliases.get(item, {item}):
+            return True
+    return False
 

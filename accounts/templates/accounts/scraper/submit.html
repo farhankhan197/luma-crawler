@@ -1,0 +1,14 @@
+{% extends "accounts/base.html" %}
+{% block title %}Submit URLs · Luma platform{% endblock %}
+{% block breadcrumb %}Submit URLs{% endblock %}
+{% block content %}
+<h1>Submit URLs</h1>
+<section class="card"><form method="post" enctype="multipart/form-data">{% csrf_token %}
+<label for="type">Declared type for a single URL or untyped lines</label><select id="type" name="declared_type">{% for value,label in types %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select>
+<label for="url">Single URL</label><input id="url" name="url" type="url">
+<label for="bulk">Bulk (one URL per line, or type,url)</label><textarea id="bulk" name="bulk" rows="8"></textarea>
+<label for="csv">CSV file</label><input id="csv" name="csv" type="file" accept=".csv,text/csv">
+<label><input name="recrawl" type="checkbox"> Re-crawl existing URLs</label>
+<button type="submit">Submit</button></form></section>
+{% if results %}<section class="card"><h2>Results</h2><ol>{% for item in results %}<li>Line {{ item.line }}: {{ item.submission.get_status_display|default:'Invalid' }}{% if item.error %} — {{ item.error }}{% endif %}</li>{% endfor %}</ol></section>{% endif %}
+{% endblock %}

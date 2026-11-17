@@ -1,0 +1,6 @@
+<section class="card" aria-label="Live crawl progress">
+  <strong>{{ run.get_status_display }}</strong>
+  · {{ run.stats.pages_fetched|default:0 }} pages
+  · {{ run.stats.events_new|default:0 }} new events
+  · heartbeat {{ run.heartbeat_at|date:"H:i:s T"|default:"not available" }}
+</section>

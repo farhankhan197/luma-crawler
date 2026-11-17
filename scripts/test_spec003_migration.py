@@ -14,7 +14,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-FORWARD_TARGET = "0007_spec003_foundation"
+FORWARD_TARGET = "0010_scheduling_scope_submission"
 REVERSE_TARGET = "0006_event_description_status_alter_instagrampost_status"
 
 
@@ -48,8 +48,8 @@ def _attempt_active_run(path: str, worker_id: int, start_barrier, results) -> No
         start_barrier.wait(timeout=20)
         try:
             cursor = db.execute(
-                "INSERT INTO lumacrawl_crawlrun(started_at, finished_at, stats, status, active_slot) "
-                "VALUES (?, NULL, ?, 'running', 1)",
+                "INSERT INTO lumacrawl_crawlrun(started_at, finished_at, stats, status, active_slot, events, process_identity) "
+                "VALUES (?, NULL, ?, 'running', 1, '[]', '')",
                 (datetime.now(timezone.utc).isoformat(), f'{{"worker":{worker_id}}}'),
             )
             db.commit()

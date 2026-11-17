@@ -1,6 +1,6 @@
 # Spec 003: Scraper control, schedules, and manual URLs
 
-Status: in progress (plan approved 2026-11-17)
+Status: complete (plan approved 2026-11-17; verified 2026-11-17)
 Depends on: 002-accounts-roles
 Sources: `docs/spec-driven-plan.md` (unchanged), `docs/crawler-spec.md`, `docs/platform-plan.md`
 
@@ -47,4 +47,4 @@ Host sweeps themselves (Spec 004), categories and routing, Instagram publishing,
 
 ## Open question
 
-The implementation plan recommends a detached operating-system subprocess for each run, with `run_scheduler` managed by systemd in deployment. Confirm this process model or name the preferred queue system before implementation.
+Resolved 2026-11-17: the owner approved a detached operating-system subprocess per run, with `run_scheduler` run manually in development and supervised by systemd on the server. No queue system was introduced.

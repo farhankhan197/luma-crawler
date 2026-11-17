@@ -1,6 +1,9 @@
 from django.urls import path
 
 from accounts import views
+from accounts import scraper_views
+from accounts import scraper_control_views
+from accounts import scraper_proxy_views
 
 app_name = "accounts"
 
@@ -17,4 +20,14 @@ urlpatterns = [
     path("admin/invitations/<int:invitation_id>/revoke/", views.revoke_user_invitation, name="revoke_invitation"),
     path("admin/audit/", views.audit_log, name="audit_log"),
     path("account/", views.my_account, name="my_account"),
+    path("scraper/runs/", scraper_views.runs, name="runs"),
+    path("scraper/runs/<int:run_id>/", scraper_views.run_detail, name="run_detail"),
+    path("scraper/runs/<int:run_id>/progress/", scraper_control_views.run_progress, name="run_progress"),
+    path("scraper/schedules/", scraper_control_views.schedules, name="schedules"),
+    path("scraper/schedules/<int:schedule_id>/toggle/", scraper_control_views.toggle_schedule, name="toggle_schedule"),
+    path("scraper/scope/", scraper_control_views.crawl_scope, name="crawl_scope"),
+    path("scraper/rate/", scraper_control_views.request_rate, name="request_rate"),
+    path("scraper/submit/", scraper_control_views.submit_urls, name="submit_urls"),
+    path("scraper/queue/", scraper_control_views.queue, name="queue"),
+    path("scraper/proxies/", scraper_proxy_views.proxies, name="proxies"),
 ]

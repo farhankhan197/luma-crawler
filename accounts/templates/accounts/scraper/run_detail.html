@@ -1,0 +1,24 @@
+{% extends "accounts/base.html" %}
+{% block title %}Run #{{ run.pk }} · Luma platform{% endblock %}
+{% block breadcrumb %}<a href="{% url 'accounts:runs' %}">Scraper runs</a> / Run #{{ run.pk }}{% endblock %}
+{% block content %}
+<h1>Run #{{ run.pk }}</h1>
+<div id="run-progress" hx-get="{% url 'accounts:run_progress' run.pk %}" hx-trigger="load, every 5s" hx-swap="innerHTML" aria-live="polite">
+  {% include "accounts/scraper/_run_progress.html" %}
+</div>
+<section class="card">
+  <p><strong>Profile:</strong> {{ run.profile.name|default:"Legacy run" }}</p>
+  <p><strong>Status:</strong> {{ run.get_status_display }}</p>
+  <p><strong>Started:</strong> {{ run.started_at|date:"Y-m-d H:i T" }}</p>
+  <p><strong>Pages fetched:</strong> {{ run.stats.pages_fetched|default:0 }}</p>
+  <p><strong>New events:</strong> {{ run.stats.events_new|default:0 }} · <strong>Changed:</strong> {{ run.stats.events_changed|default:0 }} · <strong>Hosts:</strong> {{ run.stats.hosts_discovered|default:0 }}</p>
+  {% if control.pause_reason %}<p role="alert"><strong>Pause reason:</strong> {{ control.pause_reason }}</p>{% endif %}
+  {% if run.active_slot %}<form method="post">{% csrf_token %}
+    {% if run.status == "paused" %}<button name="action" value="resume">Resume</button>{% elif run.status == "running" %}<button name="action" value="pause">Pause</button>{% endif %}
+    {% if run.status == "running" or run.status == "paused" %}<button name="action" value="stop">Stop</button>{% endif %}
+  </form>{% endif %}
+</section>
+<section class="card"><h2>Run events</h2>
+{% if run.events %}<ol>{% for event in run.events %}<li>{{ event }}</li>{% endfor %}</ol>{% else %}<p>No run events have been recorded.</p>{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,13 @@
+{% extends "accounts/base.html" %}
+{% block title %}Crawl scope · Luma platform{% endblock %}
+{% block breadcrumb %}Crawl scope{% endblock %}
+{% block content %}
+<h1>Crawl scope</h1>
+<section class="card"><p>Version {{ scope.version }}. The default country selection is India (IN); blank city and category lists leave all Indian cities and categories enabled.</p>
+<form method="post">{% csrf_token %}
+<label for="countries">Countries (comma-separated codes or names)</label><input id="countries" name="countries" value="{{ scope.countries|join:', ' }}">
+<label for="cities">Allowed cities (one slug or URL per line; blank means all)</label><textarea id="cities" name="cities" rows="6">{{ scope.cities|join:'\n' }}</textarea>
+<label for="categories">Allowed categories (one slug or URL per line; blank means all)</label><textarea id="categories" name="categories" rows="6">{{ scope.categories|join:'\n' }}</textarea>
+<button type="submit">Save new version</button></form></section>
+<section class="card"><h2>Version history</h2><ol>{% for item in history %}<li>v{{ item.version }} · {{ item.created_at }} · {{ item.changed_by|default:'system' }} — {{ item.countries|join:', ' }}</li>{% endfor %}</ol></section>
+{% endblock %}
