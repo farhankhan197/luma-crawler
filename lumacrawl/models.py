@@ -39,6 +39,13 @@ class Host(models.Model):
     event_together_count = models.IntegerField(null=True, blank=True)
     raw_json = models.JSONField(default=dict)
 
+    # A user host may own a personal calendar, revealed by an event or calendar
+    # payload (``personal_user_api_id``). Both routes are then swept.
+    personal_calendar = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="personal_owner_hosts",
+    )
+
     # Privacy / exclusion
     excluded = models.BooleanField(
         default=False,
@@ -107,6 +114,17 @@ class Event(models.Model):
         (DESCRIPTION_CONFIRMED_EMPTY, "Confirmed empty"),
     ]
 
+    VIA_CALENDAR = "calendar"
+    VIA_PROFILE = "profile"
+    VIA_DISCOVER = "discover"
+    VIA_MANUAL = "manual"
+    VIA_CHOICES = [
+        (VIA_CALENDAR, "Host calendar"),
+        (VIA_PROFILE, "Host profile"),
+        (VIA_DISCOVER, "Discover"),
+        (VIA_MANUAL, "Manual"),
+    ]
+
     luma_id = models.CharField(max_length=100, unique=True, db_index=True)
     slug = models.CharField(max_length=500, blank=True, db_index=True)
     url = models.URLField(max_length=2000, blank=True)
@@ -163,6 +181,16 @@ class Event(models.Model):
     # Classification
     categories = models.JSONField(default=list)
     tags = models.JSONField(default=list)
+
+    # Provenance and detail completeness
+    discovered_via = models.CharField(
+        max_length=20, choices=VIA_CHOICES, blank=True, db_index=True,
+        help_text="Route that first found this event: calendar, profile, discover or manual.",
+    )
+    is_partial = models.BooleanField(
+        default=False, db_index=True,
+        help_text="True while only a list record has been seen; clears after the detail fetch.",
+    )
 
     # Owning calendar (nullable FK to Host where kind=calendar)
     calendar = models.ForeignKey(

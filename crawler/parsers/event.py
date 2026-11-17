@@ -97,6 +97,8 @@ def parse_event(next_data: dict, *, api_data=None, open_graph=None, ld_json=None
         "categories": _as_list(_first(event_raw, "categories", "category")),
         "tags": _as_list(_first(event_raw, "tags")),
         "calendar_luma_id": _first(calendar_raw, "api_id", "id") if calendar_raw else None,
+        "calendar": calendar_raw or None,
+        "calendar_slug": _first(calendar_raw, "slug") if calendar_raw else None,
         "hosts": [_extract_host_ref(h) for h in hosts_raw if isinstance(h, dict)],
         "raw_json": data_raw,
         "partial": partial,
@@ -243,33 +245,48 @@ def _first(d: dict, *keys) -> Any:
     return None
 
 def _parse_dt(value) -> datetime | None:
-    if value is None: return None
+    if value is None:
+        return None
     if isinstance(value, (int, float)):
         ts = value / 1000 if value > 1e10 else value
         return datetime.fromtimestamp(ts, tz=dt_timezone.utc)
     if isinstance(value, str):
-        try: return dateutil.parser.parse(value).astimezone(dt_timezone.utc)
-        except: return None
+        try:
+            return dateutil.parser.parse(value).astimezone(dt_timezone.utc)
+        except (TypeError, ValueError, OverflowError):
+            return None
     return None
 
 def _float_or_none(v) -> float | None:
-    if v is None: return None
-    try: return float(v)
-    except: return None
+    if v is None:
+        return None
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
 
 def _int_or_none(v) -> int | None:
-    if v is None: return None
-    try: return int(v)
-    except: return None
+    if v is None:
+        return None
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return None
 
 def _bool_or_none(v) -> bool | None:
-    if v is None: return None
-    if isinstance(v, bool): return v
-    if isinstance(v, str): return v.lower() in ("true", "yes", "1")
+    if v is None:
+        return None
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, str):
+        return v.lower() in ("true", "yes", "1")
     return bool(v)
 
 def _as_list(v) -> list:
-    if v is None: return []
-    if isinstance(v, list): return v
-    if isinstance(v, str): return [v] if v else []
+    if v is None:
+        return []
+    if isinstance(v, list):
+        return v
+    if isinstance(v, str):
+        return [v] if v else []
     return [v]

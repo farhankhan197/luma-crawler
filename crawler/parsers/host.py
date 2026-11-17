@@ -10,7 +10,7 @@ Host page real structure:
 """
 from __future__ import annotations
 import logging
-from datetime import datetime, timezone
+from datetime import timezone
 from typing import Any
 
 import dateutil.parser
@@ -75,22 +75,24 @@ def parse_host(next_data: dict, *, api_data=None, open_graph=None) -> dict:
 
 
 def parse_calendar(next_data: dict, *, api_data=None) -> dict:
-    """
-    Parse a Luma calendar/community page.
-    Real structure TBD — using generic approach until confirmed.
+    """Parse a Luma calendar/community page.
+
+    Real captured shape: ``initialData.kind == "calendar"`` with the calendar
+    profile under ``initialData.data.calendar`` and the server-rendered upcoming
+    list under ``initialData.data.upcoming``.
     """
     partial = False
     page_props = next_data.get("props", {}).get("pageProps", {})
     initial = page_props.get("initialData", {})
+    data = initial.get("data", {}) if isinstance(initial.get("data"), dict) else {}
 
-    # Try calendar under .data or .calendar
-    cal_raw = (initial.get("calendar") or
-               initial.get("data", {}).get("calendar") or
-               api_data or {})
+    cal_raw = (data.get("calendar") or initial.get("calendar") or
+               page_props.get("calendar") or api_data or {})
     if not cal_raw:
         partial = True
 
     events_raw = (
+        (data.get("upcoming") or {}).get("entries") or
         initial.get("events") or
         initial.get("hosted_events") or
         cal_raw.get("events") or
@@ -99,17 +101,26 @@ def parse_calendar(next_data: dict, *, api_data=None) -> dict:
     if isinstance(events_raw, dict):
         events_raw = events_raw.get("entries", [])
 
+    personal_calendar_luma_id = None
+    if cal_raw.get("is_personal") and cal_raw.get("personal_user_api_id"):
+        # A personal calendar page is owned by a user; keep the owner id so the
+        # profile route can be linked, but this page remains a calendar.
+        personal_calendar_luma_id = cal_raw.get("personal_user_api_id")
+
     return {
         "luma_id": _first(cal_raw, "api_id", "id"),
         "kind": "calendar",
         "slug": _first(cal_raw, "slug", "handle", "username") or "",
         "name": _first(cal_raw, "name", "title") or "",
         "bio": _first(cal_raw, "description_short", "description", "about") or "",
-        "avatar_url": _first(cal_raw, "avatar_url", "logo_url", "cover_url") or "",
+        "avatar_url": _first(cal_raw, "avatar_url", "logo_url", "cover_image_url", "cover_url") or "",
         "website": _first(cal_raw, "website") or "",
-        "social_links": cal_raw.get("social_links") or {},
+        "social_links": extract_social_links(cal_raw),
+        "timezone": _first(cal_raw, "timezone") or "",
+        "is_verified": cal_raw.get("is_verified"),
         "raw_json": cal_raw,
         "partial": partial,
+        "personal_calendar_luma_id": personal_calendar_luma_id,
         "events": [_extract_event_stub(e) for e in events_raw if isinstance(e, dict)],
     }
 

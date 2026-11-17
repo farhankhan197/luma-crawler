@@ -66,6 +66,13 @@ class HostPipeline:
                 host.first_seen_at = now
                 host.save(update_fields=["first_seen_at"])
 
+            personal_calendar_id = data.get("personal_calendar_luma_id")
+            if personal_calendar_id:
+                calendar = Host.objects.filter(luma_id=personal_calendar_id).first()
+                if calendar and host.personal_calendar_id != calendar.pk:
+                    host.personal_calendar = calendar
+                    host.save(update_fields=["personal_calendar"])
+
         action = "created" if created else "updated"
         logger.debug("HostPipeline: %s Host %s (%s)", action, luma_id, data.get("slug"))
         data["_host_pk"] = host.pk
@@ -78,17 +85,25 @@ class HostPipeline:
 class EventPipeline:
     """Upsert Event records and EventHost links from EventItem."""
 
+    # List records do not carry these fields. A partial record must never wipe
+    # richer data captured by the event detail page.
+    PARTIAL_PRESERVE = (
+        "description", "ticket_types", "capacity", "categories", "tags",
+        "currency", "venue_name", "address", "region", "cover_url",
+        "requires_approval",
+    )
+
     def process_item(self, item, spider):
         from crawler.items import EventItem
         if not isinstance(item, EventItem):
             return item
         return self._save_event(dict(item))
 
-    @staticmethod
-    def _save_event(data: dict) -> dict:
+    @classmethod
+    def _save_event(cls, data: dict) -> dict:
         from django.db import transaction
         from django.utils import timezone
-        from lumacrawl.models import Event, EventSnapshot, Host, EventHost
+        from lumacrawl.models import Event, EventSnapshot
 
         luma_id = data.get("luma_id")
         if not luma_id:
@@ -98,111 +113,183 @@ class EventPipeline:
         now = timezone.now()
         raw_json = data.get("raw_json", {})
         content_hash = Event.compute_hash(raw_json)
+        partial = bool(data.get("partial"))
+        existing = Event.objects.filter(luma_id=luma_id).first()
+        old_hash = existing.content_hash if existing else None
+        discovered_via = data.get("discovered_via") or ""
 
-        # Resolve calendar FK
-        calendar = None
-        if data.get("calendar_luma_id"):
-            calendar = Host.objects.filter(luma_id=data["calendar_luma_id"]).first()
-
-        # Fetch old hash before update (for snapshot detection)
-        old_hash = None
-        try:
-            old_hash = Event.objects.filter(luma_id=luma_id).values_list("content_hash", flat=True).first()
-        except Exception:
-            pass
+        calendar = cls._resolve_calendar(data, now)
+        defaults = cls._event_defaults(data, partial, existing, calendar, now)
 
         with transaction.atomic():
             event, created = Event.objects.update_or_create(
                 luma_id=luma_id,
-                defaults={
-                    "slug": data.get("slug", ""),
-                    "url": data.get("url", ""),
-                    "name": data.get("name", ""),
-                    "description": data.get("description", ""),
-                    "start_at": data.get("start_at"),
-                    "end_at": data.get("end_at"),
-                    "timezone": data.get("timezone", ""),
-                    "cover_url": data.get("cover_url", ""),
-                    "visibility": data.get("visibility", ""),
-                    "location_type": data.get("location_type", ""),
-                    "venue_name": data.get("venue_name", ""),
-                    "address": data.get("address", ""),
-                    "city": data.get("city", ""),
-                    "region": data.get("region", ""),
-                    "country": data.get("country", ""),
-                    "lat": data.get("lat"),
-                    "lng": data.get("lng"),
-                    "is_free": data.get("is_free"),
-                    "price_min": data.get("price_min"),
-                    "price_max": data.get("price_max"),
-                    "currency": data.get("currency", ""),
-                    "ticket_types": data.get("ticket_types", []),
-                    "capacity": data.get("capacity"),
-                    "is_sold_out": data.get("is_sold_out"),
-                    "requires_approval": data.get("requires_approval"),
-                    "categories": data.get("categories", []),
-                    "tags": data.get("tags", []),
-                    "calendar": calendar,
-                    "raw_json": raw_json,
-                    "content_hash": content_hash,
-                    "last_seen_at": now,
-                },
+                defaults=defaults,
             )
             if created:
                 event.first_seen_at = now
                 event.save(update_fields=["first_seen_at"])
+            # Provenance is set on first sight and never overwritten.
+            if discovered_via and not event.discovered_via:
+                event.discovered_via = discovered_via
+                event.save(update_fields=["discovered_via"])
 
-            # Write EventSnapshot only when content changed
-            if not created and old_hash is not None and old_hash != content_hash:
-                EventSnapshot.objects.create(
-                    event=event,
-                    content_hash=content_hash,
-                    raw_json=raw_json,
-                )
-                logger.info("EventPipeline: snapshot written for %s (hash changed)", luma_id)
-            elif created:
-                # First snapshot
+            # Snapshots are written only when the content hash changes.
+            if old_hash is None or old_hash != content_hash:
                 EventSnapshot.objects.create(
                     event=event,
                     content_hash=content_hash,
                     raw_json=raw_json,
                 )
 
-            # Upsert EventHost links
-            for host_ref in data.get("hosts", []):
-                host_luma_id = host_ref.get("luma_id")
-                if not host_luma_id:
-                    continue
-                host, _ = Host.objects.update_or_create(
-                    luma_id=host_luma_id,
-                    defaults={
-                        "kind": host_ref.get("kind", "user"),
-                        "slug": host_ref.get("slug", ""),
-                        "name": host_ref.get("name", ""),
-                        "bio": host_ref.get("bio", ""),
-                        "avatar_url": host_ref.get("avatar_url", ""),
-                        "website": host_ref.get("website", ""),
-                        "social_links": host_ref.get("social_links", {}),
-                        "timezone": host_ref.get("timezone", ""),
-                        "is_verified": host_ref.get("is_verified"),
-                        "joined_at": host_ref.get("joined_at"),
-                        "event_hosted_count": host_ref.get("event_hosted_count"),
-                        "event_attended_count": host_ref.get("event_attended_count"),
-                        "event_together_count": host_ref.get("event_together_count"),
-                        "raw_json": host_ref.get("raw_json", {}),
-                        "first_seen_at": now,
-                    },
-                )
-                role = host_ref.get("role", "host")
-                EventHost.objects.update_or_create(
-                    event=event, host=host,
-                    defaults={"role": role},
-                )
+            cls._upsert_host_links(event, data.get("hosts") or [], now)
+            cls._link_personal_calendar(data, event, now)
 
         action = "created" if created else "updated"
         logger.debug("EventPipeline: %s Event %s", action, luma_id)
         data["_event_pk"] = event.pk
         return data
+
+    @classmethod
+    def _event_defaults(cls, data, partial, existing, calendar, now):
+        from lumacrawl.models import Event
+        description = data.get("description", "") or ""
+        if partial:
+            # A list record cannot prove the description is empty.
+            if existing and not description:
+                description = existing.description
+            status = existing.description_status if existing else Event.DESCRIPTION_BLANK
+        else:
+            status = Event.DESCRIPTION_PRESENT if description.strip() else Event.DESCRIPTION_CONFIRMED_EMPTY
+
+        defaults = {
+            "slug": data.get("slug", "") or (existing.slug if existing else ""),
+            "url": data.get("url", "") or (existing.url if existing else ""),
+            "name": data.get("name", "") or (existing.name if existing else ""),
+            "description": description,
+            "description_status": status,
+            "start_at": data.get("start_at") if data.get("start_at") is not None else getattr(existing, "start_at", None),
+            "end_at": data.get("end_at") if data.get("end_at") is not None else getattr(existing, "end_at", None),
+            "timezone": data.get("timezone", "") or (existing.timezone if existing else ""),
+            "cover_url": data.get("cover_url", "") or (existing.cover_url if existing else ""),
+            "visibility": data.get("visibility", "") or (existing.visibility if existing else ""),
+            "location_type": data.get("location_type", "") or (existing.location_type if existing else ""),
+            "venue_name": data.get("venue_name", "") or (existing.venue_name if existing else ""),
+            "address": data.get("address", "") or (existing.address if existing else ""),
+            "city": data.get("city", "") or (existing.city if existing else ""),
+            "region": data.get("region", "") or (existing.region if existing else ""),
+            "country": data.get("country", "") or (existing.country if existing else ""),
+            "lat": data.get("lat") if data.get("lat") is not None else getattr(existing, "lat", None),
+            "lng": data.get("lng") if data.get("lng") is not None else getattr(existing, "lng", None),
+            "is_free": data.get("is_free") if data.get("is_free") is not None else getattr(existing, "is_free", None),
+            "price_min": data.get("price_min") if data.get("price_min") is not None else getattr(existing, "price_min", None),
+            "price_max": data.get("price_max") if data.get("price_max") is not None else getattr(existing, "price_max", None),
+            "currency": data.get("currency", "") or (existing.currency if existing else ""),
+            "ticket_types": data.get("ticket_types") or (existing.ticket_types if existing else []),
+            "capacity": data.get("capacity") if data.get("capacity") is not None else getattr(existing, "capacity", None),
+            "is_sold_out": data.get("is_sold_out") if data.get("is_sold_out") is not None else getattr(existing, "is_sold_out", None),
+            "requires_approval": data.get("requires_approval") if data.get("requires_approval") is not None else getattr(existing, "requires_approval", None),
+            "categories": data.get("categories") or (existing.categories if existing else []),
+            "tags": data.get("tags") or (existing.tags if existing else []),
+            "calendar": calendar or (existing.calendar if existing else None),
+            "raw_json": data.get("raw_json", {}) if (not partial or existing is None) else (existing.raw_json if existing else {}),
+            "content_hash": cls._content_hash(data, partial, existing),
+            "is_partial": partial,
+            "last_seen_at": now,
+        }
+        return defaults
+
+    @staticmethod
+    def _content_hash(data, partial, existing):
+        from lumacrawl.models import Event
+        if partial and existing and existing.raw_json:
+            # Keep the detail hash until the detail page is fetched, so a list
+            # refresh does not look like a content change.
+            return existing.content_hash
+        return Event.compute_hash(data.get("raw_json", {}))
+
+    @classmethod
+    def _resolve_calendar(cls, data, now):
+        from lumacrawl.models import Host
+
+        calendar_data = data.get("calendar") if isinstance(data.get("calendar"), dict) else None
+        luma_id = data.get("calendar_luma_id") or (calendar_data or {}).get("api_id")
+        if not luma_id:
+            return None
+
+        calendar, _ = Host.objects.update_or_create(
+            luma_id=luma_id,
+            defaults={
+                "kind": Host.KIND_CALENDAR,
+                "slug": (calendar_data or {}).get("slug") or "",
+                "name": (calendar_data or {}).get("name") or "",
+                "bio": (calendar_data or {}).get("description_short") or "",
+                "avatar_url": (calendar_data or {}).get("avatar_url") or "",
+                "timezone": (calendar_data or {}).get("timezone") or "",
+                "raw_json": calendar_data or {},
+            },
+        )
+        return calendar
+
+    @classmethod
+    def _upsert_host_links(cls, event, host_refs, now):
+        from lumacrawl.models import Host, EventHost
+
+        role_priority = {
+            EventHost.ROLE_CREATOR: 4,
+            EventHost.ROLE_CALENDAR_OWNER: 3,
+            EventHost.ROLE_COHOST: 2,
+            EventHost.ROLE_HOST: 1,
+        }
+        for host_ref in host_refs:
+            host_luma_id = host_ref.get("luma_id")
+            if not host_luma_id:
+                continue
+            host, created = Host.objects.update_or_create(
+                luma_id=host_luma_id,
+                defaults={
+                    "kind": host_ref.get("kind", "user"),
+                    "slug": host_ref.get("slug", ""),
+                    "name": host_ref.get("name", ""),
+                    "bio": host_ref.get("bio", ""),
+                    "avatar_url": host_ref.get("avatar_url", ""),
+                    "website": host_ref.get("website", ""),
+                    "social_links": host_ref.get("social_links", {}),
+                    "timezone": host_ref.get("timezone", ""),
+                    "is_verified": host_ref.get("is_verified"),
+                    "joined_at": host_ref.get("joined_at"),
+                    "event_hosted_count": host_ref.get("event_hosted_count"),
+                    "event_attended_count": host_ref.get("event_attended_count"),
+                    "event_together_count": host_ref.get("event_together_count"),
+                    "raw_json": host_ref.get("raw_json", {}),
+                },
+            )
+            if created and not host.first_seen_at:
+                host.first_seen_at = now
+                host.save(update_fields=["first_seen_at"])
+
+            role = host_ref.get("role") or EventHost.ROLE_HOST
+            link, link_created = EventHost.objects.get_or_create(
+                event=event, host=host, defaults={"role": role},
+            )
+            if not link_created and role_priority.get(role, 0) > role_priority.get(link.role, 0):
+                link.role = role
+                link.save(update_fields=["role"])
+
+    @staticmethod
+    def _link_personal_calendar(data, event, now):
+        """Link a calendar to its owner when the payload reveals one."""
+        from lumacrawl.models import Host
+
+        calendar_data = data.get("calendar") if isinstance(data.get("calendar"), dict) else {}
+        owner_id = calendar_data.get("personal_user_api_id")
+        if not owner_id or not event.calendar_id:
+            return
+        owner = Host.objects.filter(luma_id=owner_id).first()
+        if owner and owner.kind == Host.KIND_USER and owner.personal_calendar_id != event.calendar_id:
+            owner.personal_calendar = event.calendar
+            owner.save(update_fields=["personal_calendar"])
+
 
 
 # ---------------------------------------------------------------------------
@@ -261,6 +348,14 @@ class FrontierPipeline:
         if created:
             source = CrawlTarget.SOURCE_SEED if kind in {"seed", "city", "category"} else CrawlTarget.SOURCE_DISCOVERED
             updates["source"] = source
+        if data.get("requeue") and not created and target.status in {
+            CrawlTarget.STATUS_DONE, CrawlTarget.STATUS_FAILED, CrawlTarget.STATUS_BLOCKED,
+        }:
+            updates.update(
+                status=CrawlTarget.STATUS_PENDING,
+                next_attempt_at=None,
+                attempts=0,
+            )
         if updates:
             CrawlTarget.objects.filter(pk=target.pk).update(**updates)
         return data

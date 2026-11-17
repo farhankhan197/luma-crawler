@@ -45,10 +45,13 @@ class EventItem(scrapy.Item):
     tags = scrapy.Field()
     # Relations
     calendar_luma_id = scrapy.Field()
+    calendar = scrapy.Field()
+    calendar_slug = scrapy.Field()
     hosts = scrapy.Field()       # list of host ref dicts
     # Raw / meta
     raw_json = scrapy.Field()
     partial = scrapy.Field()
+    discovered_via = scrapy.Field()
     source_url = scrapy.Field()  # canonical URL this came from
 
 
@@ -70,6 +73,7 @@ class HostItem(scrapy.Item):
     raw_json = scrapy.Field()
     partial = scrapy.Field()
     events = scrapy.Field()      # list of event stub dicts
+    personal_calendar_luma_id = scrapy.Field()
     source_url = scrapy.Field()
 
 
@@ -83,3 +87,4 @@ class FrontierItem(scrapy.Item):
     depth = scrapy.Field()
     discovered_from_url = scrapy.Field()
     manual_submission_id = scrapy.Field()
+    requeue = scrapy.Field()

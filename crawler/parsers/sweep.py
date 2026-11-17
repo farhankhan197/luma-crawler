@@ -1,0 +1,89 @@
+"""
+crawler/parsers/sweep.py
+------------------------
+Parse the two host-sweep JSON routes captured live in Spec 004:
+
+  GET https://api.luma.com/calendar/get-items
+      ?calendar_api_id=cal-...&period=future|past
+      &pagination_limit=20&pagination_cursor=<next_cursor>
+
+  GET https://api.luma.com/user/profile/events-hosting
+      ?user_api_id=usr-...&period=future|past
+      &pagination_limit=20&pagination_cursor=<next_cursor>
+
+Both return ``{"entries": [...], "has_more": bool, "next_cursor": str|null}``.
+A list entry carries only part of the event, so records built here are marked
+``partial`` and their event detail page is queued by the spider.
+"""
+from __future__ import annotations
+
+from crawler.parsers.event import _extract_host_ref, _parse_dt, _first, _float_or_none
+
+
+def parse_list_entry(entry: dict, discovered_via: str) -> dict | None:
+    """Turn one calendar/profile list entry into a partial event record."""
+    if not isinstance(entry, dict):
+        return None
+    event = entry.get("event") if isinstance(entry.get("event"), dict) else {}
+    luma_id = _first(event, "api_id", "id")
+    if not luma_id:
+        return None
+
+    geo = event.get("geo_address_info") or event.get("geo_address_json") or {}
+    coordinate = event.get("coordinate") or geo.get("place_coordinate") or {}
+    ticket = entry.get("ticket_info") or {}
+    calendar = entry.get("calendar") if isinstance(entry.get("calendar"), dict) else {}
+    hosts = entry.get("hosts") if isinstance(entry.get("hosts"), list) else []
+
+    slug = _first(event, "url", "slug") or ""
+    return {
+        "luma_id": luma_id,
+        "slug": slug,
+        "url": f"https://luma.com/{slug}" if slug else "",
+        "name": _first(event, "name", "title") or "",
+        "description": "",
+        "start_at": _parse_dt(_first(event, "start_at") or entry.get("start_at")),
+        "end_at": _parse_dt(_first(event, "end_at")),
+        "timezone": _first(event, "timezone") or "",
+        "cover_url": _first(event, "cover_url") or "",
+        "visibility": _first(event, "visibility") or "",
+        "location_type": _first(event, "location_type", "event_type") or "",
+        "venue_name": _first(geo, "description", "address") or "",
+        "address": _first(geo, "full_address", "address") or "",
+        "city": _first(geo, "city") or "",
+        "region": _first(geo, "region") or "",
+        "country": _first(geo, "country_code", "country") or "",
+        "lat": _float_or_none(_first(coordinate, "latitude", "lat")),
+        "lng": _float_or_none(_first(coordinate, "longitude", "lng")),
+        "is_free": ticket.get("is_free"),
+        "price_min": ticket.get("price"),
+        "price_max": ticket.get("max_price"),
+        "currency": "",
+        "ticket_types": [],
+        "capacity": None,
+        "is_sold_out": ticket.get("is_sold_out"),
+        "requires_approval": ticket.get("require_approval"),
+        "categories": [],
+        "tags": entry.get("tags") or [],
+        "calendar_luma_id": _first(calendar, "api_id") or _first(event, "calendar_api_id"),
+        "calendar": calendar or None,
+        "hosts": [_extract_host_ref(h) for h in hosts if isinstance(h, dict)],
+        "discovered_via": discovered_via,
+        "partial": True,
+        "raw_json": entry,
+    }
+
+
+def parse_sweep_response(api_response: dict, discovered_via: str) -> dict:
+    """Parse one page of a host-sweep response."""
+    entries = api_response.get("entries") or []
+    events = []
+    for entry in entries:
+        parsed = parse_list_entry(entry, discovered_via)
+        if parsed:
+            events.append(parsed)
+    return {
+        "events": events,
+        "has_more": bool(api_response.get("has_more")),
+        "next_cursor": api_response.get("next_cursor"),
+    }

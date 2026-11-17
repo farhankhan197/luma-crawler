@@ -86,13 +86,38 @@ def discover_url() -> str:
     return f"{LUMA_BASE}/discover"
 
 def paginated_events_api_url(cursor=None, category_id=None, city_id=None) -> str:
+    """Discover paging URL using the parameter names from the page bundle."""
     params = []
-    if cursor:
-        params.append(f"cursor={cursor}")
-    if category_id:
-        params.append(f"category_id={category_id}")
     if city_id:
-        params.append(f"city_id={city_id}")
+        params.append(f"discover_place_api_id={city_id}")
+    if category_id:
+        params.append(f"discover_category_api_id={category_id}")
+    if cursor:
+        params.append(f"pagination_cursor={cursor}")
     qs = "&".join(params)
     base = f"{LUMA_API_BASE}/discover/get-paginated-events"
     return f"{base}?{qs}" if qs else base
+
+
+def host_sweep_api_url(route: str, api_id: str, period: str, cursor=None, limit: int = 20) -> str:
+    """Build a calendar or profile sweep URL.
+
+    ``route`` is ``"calendar"`` or ``"profile"``; ``period`` is ``"future"`` or
+    ``"past"``. The cursor is the ``next_cursor`` from the previous response.
+    """
+    from urllib.parse import urlencode
+
+    if route == "calendar":
+        path = f"{LUMA_API_BASE}/calendar/get-items"
+        params = {"calendar_api_id": api_id}
+    elif route == "profile":
+        path = f"{LUMA_API_BASE}/user/profile/events-hosting"
+        params = {"user_api_id": api_id}
+    else:
+        raise ValueError(f"Unknown host sweep route: {route!r}")
+
+    params["period"] = period
+    params["pagination_limit"] = limit
+    if cursor:
+        params["pagination_cursor"] = cursor
+    return f"{path}?{urlencode(params)}"

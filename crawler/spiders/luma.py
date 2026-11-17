@@ -6,7 +6,6 @@ Main Luma crawler spider.
 from __future__ import annotations
 import json
 import logging
-import re
 from datetime import timedelta
 
 import scrapy
@@ -21,11 +20,12 @@ from crawler.parsers.next_data import (
 from crawler.parsers.event import parse_event
 from crawler.parsers.host import parse_host, parse_calendar
 from crawler.parsers.discover import parse_discover, parse_paginated_events_api, parse_city_page
+from crawler.parsers.sweep import parse_sweep_response
 from crawler.urls import (
     canonicalise, classify_page,
     PAGE_KIND_DISCOVER, PAGE_KIND_CITY, PAGE_KIND_CATEGORY,
     PAGE_KIND_EVENT, PAGE_KIND_HOST, PAGE_KIND_CALENDAR,
-    paginated_events_api_url, host_url,
+    paginated_events_api_url, host_url, calendar_url, host_sweep_api_url,
 )
 from crawler.learning import (
     observe_schema_paths, check_schema_drift, raise_parser_health_failure,
@@ -284,6 +284,7 @@ class LumaSpider(scrapy.Spider):
                 meta={
                     "target_id": target.id,
                     "target_kind": target.kind,
+                    "target_luma_id": target.luma_id,
                     "target_depth": target.depth,
                     "target_url": target.url,
                 },
@@ -326,7 +327,10 @@ class LumaSpider(scrapy.Spider):
         if "application/json" in content_type:
             try:
                 api_data = json.loads(response.text)
-                yield from self._parse_paginated_api(response, api_data)
+                if response.meta.get("sweep_route"):
+                    yield from self._handle_sweep_api(response, api_data)
+                else:
+                    yield from self._parse_paginated_api(response, api_data)
             except json.JSONDecodeError:
                 logger.warning("Invalid JSON from %s", canonical_url)
             return
@@ -334,6 +338,17 @@ class LumaSpider(scrapy.Spider):
         # HTML pages — extract __NEXT_DATA__
         next_data = extract_next_data(response.text)
         page_kind = classify_page(next_data)
+
+        # A personal calendar target redirects to its owner's profile page.
+        # The target kind, not the final URL, decides that it is a calendar.
+        target_kind = response.meta.get("target_kind")
+        target_luma_id = response.meta.get("target_luma_id") or ""
+        if (target_kind == "host_calendar" and page_kind == PAGE_KIND_HOST
+                and str(target_luma_id).startswith("cal-")):
+            yield from self._start_sweep(
+                "calendar", target_luma_id, target_luma_id, canonical_url, depth,
+            )
+            return
 
         logger.info("parse: %s -> page_kind=%s depth=%d status=%d",
                     canonical_url, page_kind, depth, response.status)
@@ -371,6 +386,9 @@ class LumaSpider(scrapy.Spider):
         target_id = request.meta.get("target_id")
         url = request.meta.get("target_url", request.url)
         logger.warning("Request failed: %s — %s", url, failure.getErrorMessage())
+        if request.meta.get("sweep_route"):
+            self._sweep_failed(request)
+            return
         self._schedule_retry(target_id, url)
 
     # ── Page handlers ──────────────────────────────────────────────────────
@@ -462,6 +480,8 @@ class LumaSpider(scrapy.Spider):
             if field in data:
                 item[field] = data[field]
         item["source_url"] = url
+        if not item.get("discovered_via"):
+            item["discovered_via"] = self._discovered_via_for_target(response.meta.get("target_id"))
         yield item
         if existing_event is None:
             self._new_events += 1
@@ -474,11 +494,20 @@ class LumaSpider(scrapy.Spider):
                 host_identifier = slug or host_ref.get("luma_id")
                 if host_identifier:
                     yield FrontierItem(
-                        url=host_url(host_identifier), kind="host",
+                        url=host_url(host_identifier), kind="host_profile",
                         luma_id=host_ref.get("luma_id", ""),
                         country=country or "IN",
                         priority=60, depth=depth + 1, discovered_from_url=url,
                     )
+            calendar_id = data.get("calendar_luma_id")
+            if calendar_id:
+                calendar_slug = data.get("calendar_slug")
+                yield FrontierItem(
+                    url=calendar_url(calendar_slug) if calendar_slug else f"https://luma.com/calendar/{calendar_id}",
+                    kind="host_calendar", luma_id=calendar_id,
+                    country=country or "IN",
+                    priority=55, depth=depth + 1, discovered_from_url=url,
+                )
 
     def _handle_host(self, next_data, url, depth):
         data = parse_host(next_data)
@@ -508,6 +537,11 @@ class LumaSpider(scrapy.Spider):
             update_host_yield_score(data["luma_id"], new_found)
         set_recrawl_after(url, bool(data.get("events")))
 
+        # Page both periods through the profile JSON route to exhaustion.
+        yield from self._start_sweep(
+            "profile", data["luma_id"], data["luma_id"], url, depth,
+        )
+
     def _handle_calendar(self, next_data, url, depth):
         data = parse_calendar(next_data)
         if not data.get("luma_id"):
@@ -523,6 +557,156 @@ class LumaSpider(scrapy.Spider):
         if depth < self.max_depth:
             for event_stub in data.get("events", []):
                 yield from self._enqueue_event_stub(event_stub, url, depth + 1)
+
+        # Page both periods through the calendar JSON route to exhaustion.
+        yield from self._start_sweep(
+            "calendar", data["luma_id"], data["luma_id"], url, depth,
+        )
+
+    # ── Host sweeps ────────────────────────────────────────────────────────
+
+    def _start_sweep(self, route, api_id, host_luma_id, source_url, depth):
+        """Request the future and past lists for one host route."""
+        if not api_id:
+            return
+        for period in ("future", "past"):
+            meta = {
+                "source_url": source_url,
+                "depth": depth + 1,
+                "sweep_route": route,
+                "sweep_api_id": api_id,
+                "sweep_host_luma_id": host_luma_id,
+                "sweep_period": period,
+                "sweep_page": 1,
+            }
+            yield scrapy.Request(
+                url=host_sweep_api_url(route, api_id, period),
+                callback=self.parse,
+                errback=self.errback,
+                meta=meta,
+                dont_filter=True,
+            )
+
+    def _handle_sweep_api(self, response, api_data):
+        meta = response.meta
+        route = meta["sweep_route"]
+        api_id = meta["sweep_api_id"]
+        period = meta.get("sweep_period", "future")
+        depth = meta.get("depth", 1)
+        source_url = meta.get("source_url", response.url)
+
+        result = parse_sweep_response(api_data, route)
+        for event in result["events"]:
+            if not self._sweep_event_in_scope(event):
+                continue
+            item = EventItem()
+            for field in EventItem.fields:
+                if field in event:
+                    item[field] = event[field]
+            item["source_url"] = source_url
+            yield item
+            yield from self._enqueue_swept_event_detail(event, source_url, depth)
+            yield from self._enqueue_event_relations(event, source_url, depth)
+
+        if result.get("has_more") and result.get("next_cursor"):
+            meta = dict(meta)
+            meta["sweep_page"] = int(meta.get("sweep_page", 1)) + 1
+            yield scrapy.Request(
+                url=host_sweep_api_url(route, api_id, period, result["next_cursor"]),
+                callback=self.parse,
+                errback=self.errback,
+                meta=meta,
+                dont_filter=True,
+            )
+        else:
+            self._record_sweep_complete(route, meta.get("sweep_host_luma_id") or api_id, period)
+
+    def _sweep_event_in_scope(self, event):
+        country = event.get("country")
+        if country and not _country_in_scope(country, self._scope_countries):
+            return False
+        return True
+
+    def _enqueue_swept_event_detail(self, event, source_url, depth):
+        from lumacrawl.models import Event
+
+        url = event.get("url") or ""
+        if not url:
+            return
+        existing = Event.objects.filter(luma_id=event["luma_id"]).values_list("is_partial", flat=True).first()
+        if existing is False:
+            return
+        yield FrontierItem(
+            url=url, kind="event", luma_id=event["luma_id"],
+            country=event.get("country", ""),
+            priority=70, depth=depth, discovered_from_url=source_url,
+            requeue=True,
+        )
+
+    def _enqueue_event_relations(self, event, source_url, depth):
+        country = event.get("country", "")
+        seen_hosts = set()
+        for host_ref in event.get("hosts", []):
+            host_luma_id = host_ref.get("luma_id")
+            slug = host_ref.get("slug")
+            if not host_luma_id or host_luma_id in seen_hosts:
+                continue
+            seen_hosts.add(host_luma_id)
+            url = host_url(slug) if slug else f"https://luma.com/user/{host_luma_id}"
+            yield FrontierItem(
+                url=url, kind="host_profile", luma_id=host_luma_id,
+                country=country, priority=60, depth=depth,
+                discovered_from_url=source_url,
+            )
+
+        calendar = event.get("calendar") or {}
+        calendar_id = event.get("calendar_luma_id") or calendar.get("api_id")
+        if calendar_id:
+            slug = calendar.get("slug")
+            url = calendar_url(slug) if slug else f"https://luma.com/calendar/{calendar_id}"
+            yield FrontierItem(
+                url=url, kind="host_calendar", luma_id=calendar_id,
+                country=country, priority=55, depth=depth,
+                discovered_from_url=source_url,
+            )
+
+    def _record_sweep_complete(self, route, host_luma_id, period):
+        """Hook for completion tracking; filled in by the completeness task."""
+        return
+
+    def _sweep_failed(self, request):
+        """Hook for completion tracking; filled in by the completeness task."""
+        logger.warning(
+            "Host sweep request failed: route=%s host=%s period=%s",
+            request.meta.get("sweep_route"),
+            request.meta.get("sweep_host_luma_id"),
+            request.meta.get("sweep_period"),
+        )
+
+    def _discovered_via_for_target(self, target_id):
+        """Infer an event's first route from the target that discovered it."""
+        from lumacrawl.models import CrawlTarget, Event
+
+        if not target_id:
+            return ""
+        target = (
+            CrawlTarget.objects.select_related("discovered_from")
+            .filter(pk=target_id)
+            .first()
+        )
+        if not target:
+            return ""
+        if target.manual_submission_id or target.source == CrawlTarget.SOURCE_MANUAL:
+            return Event.VIA_MANUAL
+        parent = target.discovered_from
+        if parent is None:
+            return Event.VIA_DISCOVER
+        if parent.kind == CrawlTarget.KIND_HOST_CALENDAR:
+            return Event.VIA_CALENDAR
+        if parent.kind == CrawlTarget.KIND_HOST_PROFILE:
+            return Event.VIA_PROFILE
+        return Event.VIA_DISCOVER
+
 
     def _parse_paginated_api(self, response, api_data):
         source_url = response.meta.get("source_url", "")
