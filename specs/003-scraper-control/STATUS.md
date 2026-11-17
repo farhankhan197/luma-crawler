@@ -1,6 +1,6 @@
 # Spec 003 status
 
-Status: complete; TASK-003-01 through TASK-003-07 implemented and verified (2026-11-17).
+Status: accepted by the owner on 2026-11-17; TASK-003-01 through TASK-003-07 implemented and verified (2026-11-17).
 
 ## Approved decisions
 
