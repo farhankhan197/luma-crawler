@@ -28,7 +28,7 @@ class Command(BaseCommand):
         run = CrawlRun.objects.create(stats={
             "pages_fetched": 0, "events_new": 0, "events_changed": 0,
             "hosts_discovered": 0, "blocks_hit": 0,
-        })
+        }, status=CrawlRun.STATUS_RUNNING, active_slot=1)
 
         self.stdout.write(f"Starting crawl run #{run.id} ...")
         self.stdout.write(
@@ -52,17 +52,22 @@ class Command(BaseCommand):
         env = os.environ.copy()
         env["SCRAPY_SETTINGS_MODULE"] = "crawler.settings"
 
+        final_status = CrawlRun.STATUS_COMPLETED
         try:
             result = subprocess.run(cmd, cwd=str(self._get_project_root()), env=env)
             if result.returncode != 0:
+                final_status = CrawlRun.STATUS_FAILED
                 self.stderr.write(f"Scrapy exited with code {result.returncode}")
         except KeyboardInterrupt:
+            final_status = CrawlRun.STATUS_STOPPED
             self.stdout.write("\nCrawl interrupted by user.")
 
         from django.utils import timezone
         run.refresh_from_db()
         run.finished_at = timezone.now()
-        run.save(update_fields=["finished_at"])
+        run.status = final_status
+        run.active_slot = None
+        run.save(update_fields=["finished_at", "status", "active_slot"])
         self.stdout.write(self.style.SUCCESS(f"Crawl run #{run.id} finished."))
 
     @staticmethod

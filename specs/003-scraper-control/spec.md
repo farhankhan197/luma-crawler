@@ -1,6 +1,6 @@
 # Spec 003: Scraper control, schedules, and manual URLs
 
-Status: draft for owner review
+Status: in progress (plan approved 2026-11-17)
 Depends on: 002-accounts-roles
 Sources: `docs/spec-driven-plan.md` (unchanged), `docs/crawler-spec.md`, `docs/platform-plan.md`
 

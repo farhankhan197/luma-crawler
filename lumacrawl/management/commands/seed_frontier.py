@@ -117,6 +117,9 @@ class Command(BaseCommand):
             if target.kind == CrawlTarget.KIND_EVENT and target.country:
                 CrawlTarget.objects.filter(url=target.url).update(country=target.country)
 
+        for target in targets:
+            target.source = CrawlTarget.SOURCE_SEED
+
         created_objs = CrawlTarget.objects.bulk_create(targets, ignore_conflicts=True)
         created = len(created_objs)
 

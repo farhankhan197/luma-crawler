@@ -4,6 +4,7 @@ Uses django-environ for all configuration.
 """
 from pathlib import Path
 import environ
+from django.db.backends.signals import connection_created
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -83,11 +84,11 @@ if _db_config.get("ENGINE") == "django.db.backends.sqlite3":
 DATABASES = {"default": _db_config}
 
 # Apply SQLite busy_timeout pragma on every new connection
-from django.db.backends.signals import connection_created
-
 def set_sqlite_pragmas(sender, connection, **kwargs):
     if connection.vendor == "sqlite":
-        connection.cursor().execute("PRAGMA busy_timeout = 30000")  # 30s
+        with connection.cursor() as cursor:
+            cursor.execute("PRAGMA busy_timeout = 60000")  # 60s
+            cursor.execute("PRAGMA journal_mode = WAL")
 
 connection_created.connect(set_sqlite_pragmas)
 
@@ -121,7 +122,7 @@ X_FRAME_OPTIONS = "DENY"
 
 # ── Crawler settings (read by crawler/settings.py too) ──────────────────────
 CRAWLER_CONTACT_EMAIL = env("CRAWLER_CONTACT_EMAIL", default="admin@example.com")
-USE_PROXIES = env("USE_PROXIES")
+USE_PROXIES = env.bool("USE_PROXIES", default=False)
 PROXY_CSV_PATH = env("PROXY_CSV_PATH", default="proxies.csv")
 PROXY_HEALTHCHECK_URL = env("PROXY_HEALTHCHECK_URL", default="https://httpbin.org/ip")
 CRAWL_MAX_CONCURRENCY = env("CRAWL_MAX_CONCURRENCY")

@@ -73,7 +73,7 @@ class Command(BaseCommand):
             target, created = CrawlTarget.objects.get_or_create(
                 url=url,
                 defaults={
-                    "kind": CrawlTarget.KIND_HOST,
+                    "kind": CrawlTarget.KIND_HOST_PROFILE,
                     "luma_id": host.luma_id,
                     "country": "IN",
                     "status": CrawlTarget.STATUS_PENDING,
@@ -84,7 +84,7 @@ class Command(BaseCommand):
             )
             if not created and target.status != CrawlTarget.STATUS_BLOCKED:
                 CrawlTarget.objects.filter(pk=target.pk).update(
-                    kind=CrawlTarget.KIND_HOST,
+                    kind=CrawlTarget.KIND_HOST_PROFILE,
                     luma_id=host.luma_id,
                     country="IN",
                     status=CrawlTarget.STATUS_PENDING,

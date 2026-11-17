@@ -153,9 +153,9 @@ class LumaSpider(scrapy.Spider):
                 ~models.Q(kind=CrawlTarget.KIND_CATEGORY) |
                 models.Q(kind=CrawlTarget.KIND_CATEGORY, country__iexact="IN")
             ).filter(
-                ~models.Q(kind=CrawlTarget.KIND_HOST) |
-                models.Q(kind=CrawlTarget.KIND_HOST, country__iexact="IN") |
-                models.Q(kind=CrawlTarget.KIND_HOST,
+                ~models.Q(kind__in=(CrawlTarget.KIND_HOST_PROFILE, CrawlTarget.KIND_HOST_CALENDAR)) |
+                models.Q(kind__in=(CrawlTarget.KIND_HOST_PROFILE, CrawlTarget.KIND_HOST_CALENDAR), country__iexact="IN") |
+                models.Q(kind__in=(CrawlTarget.KIND_HOST_PROFILE, CrawlTarget.KIND_HOST_CALENDAR),
                          discovered_from__kind=CrawlTarget.KIND_EVENT,
                          discovered_from__country__iexact="IN")
             ).order_by("-priority", "depth", "id")
@@ -173,7 +173,9 @@ class LumaSpider(scrapy.Spider):
             )
         elif self.only_filter == "hosts":
             target_query = target_query.filter(kind__in=(
-                CrawlTarget.KIND_HOST, CrawlTarget.KIND_CALENDAR,
+                CrawlTarget.KIND_HOST_PROFILE,
+                CrawlTarget.KIND_HOST_CALENDAR,
+                CrawlTarget.KIND_CALENDAR,
             ))
 
         targets = list(target_query[:batch_size])

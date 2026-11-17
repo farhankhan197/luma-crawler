@@ -17,7 +17,7 @@ class TestExcludeHost:
         )
         CrawlTarget.objects.create(
             url="https://luma.com/user/testuser",
-            kind=CrawlTarget.KIND_HOST,
+            kind=CrawlTarget.KIND_HOST_PROFILE,
             status=CrawlTarget.STATUS_DONE,
         )
 

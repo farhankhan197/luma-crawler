@@ -285,14 +285,25 @@ class CrawlTarget(models.Model):
     KIND_CATEGORY = "category"
     KIND_CALENDAR = "calendar"
     KIND_EVENT = "event"
-    KIND_HOST = "host"
+    KIND_HOST_PROFILE = "host_profile"
+    KIND_HOST_CALENDAR = "host_calendar"
     KIND_CHOICES = [
         (KIND_SEED, "Seed"),
         (KIND_CITY, "City"),
         (KIND_CATEGORY, "Category"),
         (KIND_CALENDAR, "Calendar"),
         (KIND_EVENT, "Event"),
-        (KIND_HOST, "Host"),
+        (KIND_HOST_PROFILE, "Host profile"),
+        (KIND_HOST_CALENDAR, "Host calendar"),
+    ]
+
+    SOURCE_SEED = "seed"
+    SOURCE_DISCOVERED = "discovered"
+    SOURCE_MANUAL = "manual"
+    SOURCE_CHOICES = [
+        (SOURCE_SEED, "Seed"),
+        (SOURCE_DISCOVERED, "Discovered"),
+        (SOURCE_MANUAL, "Manual"),
     ]
 
     STATUS_PENDING = "pending"
@@ -310,6 +321,7 @@ class CrawlTarget(models.Model):
 
     url = models.CharField(max_length=2000, unique=True, db_index=True)
     kind = models.CharField(max_length=20, choices=KIND_CHOICES, default=KIND_SEED)
+    source = models.CharField(max_length=20, choices=SOURCE_CHOICES, default=SOURCE_DISCOVERED, db_index=True)
     luma_id = models.CharField(max_length=100, blank=True)
     country = models.CharField(max_length=100, blank=True, db_index=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_PENDING, db_index=True)
@@ -397,9 +409,30 @@ class Proxy(models.Model):
 # ---------------------------------------------------------------------------
 # CrawlRun  (per-run counters)
 # ---------------------------------------------------------------------------
+CRAWL_RUN_ACTIVE_STATUSES = ("queued", "running", "paused")
+
+
 class CrawlRun(models.Model):
+    STATUS_QUEUED = "queued"
+    STATUS_RUNNING = "running"
+    STATUS_PAUSED = "paused"
+    STATUS_COMPLETED = "completed"
+    STATUS_FAILED = "failed"
+    STATUS_STOPPED = "stopped"
+    STATUS_CHOICES = [
+        (STATUS_QUEUED, "Queued"),
+        (STATUS_RUNNING, "Running"),
+        (STATUS_PAUSED, "Paused"),
+        (STATUS_COMPLETED, "Completed"),
+        (STATUS_FAILED, "Failed"),
+        (STATUS_STOPPED, "Stopped"),
+    ]
+    ACTIVE_STATUSES = CRAWL_RUN_ACTIVE_STATUSES
+
     started_at = models.DateTimeField(auto_now_add=True)
     finished_at = models.DateTimeField(null=True, blank=True)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_COMPLETED, db_index=True)
+    active_slot = models.PositiveSmallIntegerField(null=True, blank=True, editable=False)
     stats = models.JSONField(
         default=dict,
         help_text=(
@@ -412,6 +445,20 @@ class CrawlRun(models.Model):
         verbose_name = "Crawl Run"
         verbose_name_plural = "Crawl Runs"
         ordering = ["-started_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["active_slot"],
+                condition=models.Q(active_slot=1),
+                name="one_active_crawl_run",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(status__in=CRAWL_RUN_ACTIVE_STATUSES, active_slot=1)
+                    | (~models.Q(status__in=CRAWL_RUN_ACTIVE_STATUSES) & models.Q(active_slot__isnull=True))
+                ),
+                name="crawl_run_active_slot_matches_status",
+            ),
+        ]
 
     def __str__(self):
         return f"CrawlRun started={self.started_at}"
