@@ -45,6 +45,7 @@ HTTPCACHE_ENABLED = False  # Enable locally for development to avoid re-fetching
 DOWNLOADER_MIDDLEWARES = {
     # Block detector FIRST — must intercept 403/429 before retry fires
     "crawler.middlewares.BlockDetectorMiddleware": 90,
+    "crawler.middlewares.GlobalRateLimitMiddleware": 100,
     # Proxy injection before Scrapy's own proxy middleware
     "crawler.middlewares.ProxyMiddleware": 350,
     "scrapy.downloadermiddlewares.httpproxy.HttpProxyMiddleware": 400,

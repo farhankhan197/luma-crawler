@@ -1,6 +1,6 @@
 # Spec 003 status
 
-Status: in progress; TASK-003-01 complete (2026-11-17). TASK-003-02 is next.
+Status: in progress; TASK-003-01 complete; TASK-003-02 through TASK-003-06 implemented pending verification (2026-11-17).
 
 ## Approved decisions
 
@@ -25,7 +25,19 @@ Started test-first. Active database pre-migration inventory:
 
 The audit's 204 India events and 257 India-linked hosts are subsets of the database totals: the database contains 2,358 events and 2,765 hosts overall. All 2,306 legacy host targets were profiles (441 matched `Host.kind=user`; the other 1,865 used `/user/`); none matched a calendar Host or calendar route.
 
-The default `CrawlScope` will be verified in TASK-003-03 to reproduce the current India-only discovery behavior (India, with the existing country aliases).
+The default `CrawlScope` is India (`IN`) with unrestricted Indian cities and categories. The spider's country aliases remain `IN`, `India`, `Bharat`, and `भारत`; this reproduces the existing India-only target claiming and event expansion behavior. City/category selections further restrict the India boundary when configured.
+
+## TASK-003-02 through TASK-003-06 implementation summary
+
+- Run lifecycle: detached child launch, DB-enforced active slot, pause/resume/stop, process-identity watchdog, scheduler heartbeat, and Admin block notifications. Run permissions use the centralized role matrix.
+- Scheduling/scope: timezone-aware weekly/daily schedules, due-time execution in `run_scheduler`, five upcoming run times in the schedule view, versioned/audited scope, Admin-only request-rate view, and server hard ceiling.
+- URL intake/queue: typed manual submissions, canonicalization, duplicate/re-crawl handling, CSV/paste partial results, parse-time type mismatch, top priority, source tracking, and audited Retry/Cancel/Bump.
+- Run monitoring: five-second HTMX polling and completion emails to active Admin/Scraper Operator accounts.
+- Proxies: existing import and middleware already filter to elite/anonymous HTTP(S), use score-weighted selection, cooldown, and direct fallback. Added an Admin-only interface, explicit upload/dry-run import, runtime toggle (config default remains false), and shared global request limiter.
+
+## Environment verification limitation
+
+The Windows global Python 3.12 environment lacks `pyotp`, a required dependency. The project `.venv` is Linux Python 3.14; invoking WSL from this managed workspace returned `Wsl/E_ACCESSDENIED`, and Git Bash likewise returned `Bash/E_ACCESSDENIED`. Therefore application tests and `scripts/verify.sh` have not yet run for TASK-003-02 onward. This must be resolved in a permitted project Python environment before the spec can be marked complete. No active database migration has been applied beyond the previously accepted 0007 foundation migration.
 
 ### Backup and migration evidence
 

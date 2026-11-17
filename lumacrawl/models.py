@@ -7,6 +7,7 @@ raw_json ensures no payload data is lost when typed columns miss something.
 """
 import hashlib
 import json
+from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
@@ -332,6 +333,7 @@ class CrawlTarget(models.Model):
         on_delete=models.SET_NULL,
         related_name="discovered_targets",
     )
+    manual_submission_id = models.PositiveBigIntegerField(null=True, blank=True, db_index=True)
 
     attempts = models.IntegerField(default=0)
     last_status_code = models.IntegerField(null=True, blank=True)
@@ -431,6 +433,12 @@ class CrawlRun(models.Model):
 
     started_at = models.DateTimeField(auto_now_add=True)
     finished_at = models.DateTimeField(null=True, blank=True)
+    profile = models.ForeignKey("RunProfile", null=True, blank=True, on_delete=models.SET_NULL, related_name="runs")
+    started_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="crawl_runs")
+    heartbeat_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    process_id = models.PositiveIntegerField(null=True, blank=True)
+    process_identity = models.CharField(max_length=64, blank=True)
+    process_started_at = models.DateTimeField(null=True, blank=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_COMPLETED, db_index=True)
     active_slot = models.PositiveSmallIntegerField(null=True, blank=True, editable=False)
     stats = models.JSONField(
@@ -440,6 +448,8 @@ class CrawlRun(models.Model):
             "hosts_discovered, blocks_hit, saturation_events, saturation_hosts"
         ),
     )
+    events = models.JSONField(default=list, blank=True)
+    report_sent_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         verbose_name = "Crawl Run"
@@ -469,6 +479,144 @@ class CrawlRun(models.Model):
 
     def save_stats(self):
         self.save(update_fields=["stats"])
+
+    @property
+    def report_text(self):
+        stats = self.stats or {}
+        return (
+            f"Run #{self.pk} ({self.profile.name if self.profile_id else 'Legacy run'}) "
+            f"finished as {self.get_status_display()}. Pages: {stats.get('pages_fetched', 0)}; "
+            f"new events: {stats.get('events_new', 0)}; changed events: {stats.get('events_changed', 0)}; "
+            f"hosts discovered: {stats.get('hosts_discovered', 0)}."
+        )
+
+
+class RunProfile(models.Model):
+    slug = models.SlugField(max_length=40, unique=True)
+    name = models.CharField(max_length=100)
+    options = models.JSONField(default=dict)
+    enabled = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
+class CrawlControl(models.Model):
+    STATE_RUNNING = "running"
+    STATE_PAUSED = "paused"
+    STATE_STOPPED = "stopped"
+    STATE_CHOICES = [
+        (STATE_RUNNING, "Running"),
+        (STATE_PAUSED, "Paused"),
+        (STATE_STOPPED, "Stopped"),
+    ]
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    state = models.CharField(max_length=20, choices=STATE_CHOICES, default=STATE_STOPPED)
+    pause_reason = models.CharField(max_length=500, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    scheduler_heartbeat_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(id=1), name="crawl_control_singleton_id")]
+
+    @classmethod
+    def get_solo(cls):
+        control, _ = cls.objects.get_or_create(pk=1)
+        return control
+
+
+class CrawlScope(models.Model):
+    """Versioned allow-list for the geographical and category crawl boundary."""
+
+    version = models.PositiveIntegerField(unique=True)
+    countries = models.JSONField(default=list, blank=True)
+    cities = models.JSONField(default=list, blank=True)
+    categories = models.JSONField(default=list, blank=True)
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="crawl_scope_versions",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-version"]
+
+    @classmethod
+    def current(cls):
+        return cls.objects.order_by("-version").first()
+
+
+class CrawlSchedule(models.Model):
+    name = models.CharField(max_length=100)
+    profile = models.ForeignKey(RunProfile, on_delete=models.PROTECT, related_name="schedules")
+    enabled = models.BooleanField(default=True)
+    timezone = models.CharField(max_length=64, default="Asia/Kolkata")
+    weekdays = models.JSONField(default=list, help_text="ISO weekdays, Monday=1 through Sunday=7.")
+    local_time = models.TimeField()
+    next_run_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    last_run_at = models.DateTimeField(null=True, blank=True)
+    last_result = models.CharField(max_length=200, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="crawl_schedules",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["next_run_at", "name"]
+
+    def __str__(self):
+        return self.name
+
+
+class RequestRateState(models.Model):
+    key = models.CharField(max_length=40, primary_key=True, default="global")
+    next_allowed_at = models.DateTimeField(default=timezone.now)
+
+
+class UrlSubmission(models.Model):
+    TYPE_EVENT = "event"
+    TYPE_CALENDAR = "calendar"
+    TYPE_USER_PROFILE = "user_profile"
+    TYPE_CITY = "city"
+    TYPE_CATEGORY = "category"
+    STATUS_MISMATCH = "type_mismatch"
+    TYPE_CHOICES = [
+        (TYPE_EVENT, "Event"), (TYPE_CALENDAR, "Calendar"),
+        (TYPE_USER_PROFILE, "User profile"), (TYPE_CITY, "City"),
+        (TYPE_CATEGORY, "Category"),
+    ]
+    STATUS_QUEUED = "queued"
+    STATUS_TYPE_MISMATCH = "type_mismatch"
+    STATUS_INVALID = "invalid"
+    STATUS_DUPLICATE = "duplicate"
+    STATUS_CHOICES = [
+        (STATUS_QUEUED, "Queued"), (STATUS_TYPE_MISMATCH, "Type mismatch"),
+        (STATUS_INVALID, "Invalid"), (STATUS_DUPLICATE, "Duplicate"),
+    ]
+
+    submitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL,
+        related_name="url_submissions",
+    )
+    declared_type = models.CharField(max_length=20, choices=TYPE_CHOICES)
+    url = models.CharField(max_length=2000)
+    canonical_url = models.CharField(max_length=2000, db_index=True)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_QUEUED)
+    error_message = models.CharField(max_length=500, blank=True)
+    target = models.ForeignKey(
+        CrawlTarget, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="submissions",
+    )
+    recrawl = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
 
 
 # ---------------------------------------------------------------------------

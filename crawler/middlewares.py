@@ -92,6 +92,12 @@ class BlockDetectorMiddleware:
         except Exception as exc:
             logger.error("Failed to update CrawlTarget on block: %s", exc)
 
+        try:
+            from lumacrawl.run_control import increment_block_count
+            increment_block_count(getattr(spider, "crawl_run_id", None))
+        except Exception as exc:
+            logger.error("Failed to update CrawlRun block count: %s", exc)
+
         # After threshold (3 consecutive), pause the whole crawl
         if self._consecutive_blocks >= 3:
             logger.error(
@@ -99,8 +105,10 @@ class BlockDetectorMiddleware:
                 "Resume manually after investigating.",
                 self._consecutive_blocks, reason,
             )
-            self.crawler.engine.pause()
-            # Don't retry through a different proxy — this is a full stop signal
+            from lumacrawl.run_control import pause_for_block
+
+            pause_for_block(run_id=getattr(spider, "crawl_run_id", None), reason=reason)
+            # IgnoreRequest prevents retry middleware from switching proxies.
             raise IgnoreRequest(f"Crawl paused due to block: {reason}")
 
         time.sleep(backoff)
@@ -130,7 +138,8 @@ class ProxyMiddleware:
     @classmethod
     def from_crawler(cls, crawler):
         from django.conf import settings
-        use = getattr(settings, "USE_PROXIES", False)
+        from django.core.cache import cache
+        use = cache.get("crawler:use_proxies", getattr(settings, "USE_PROXIES", False))
         mw = cls(use_proxies=use)
         return mw
 
@@ -148,16 +157,25 @@ class ProxyMiddleware:
         logger.debug("ProxyMiddleware: using proxy %s for %s", proxy, request.url)
         return None
 
+
+class GlobalRateLimitMiddleware:
+    """Apply the same server-side request ceiling whether proxy use is enabled or not."""
+
+    def process_request(self, request, spider):
+        from crawler.throttle import wait_for_request_slot
+
+        wait_for_request_slot()
+
     def process_response(self, request, response, spider):
         proxy_pk = request.meta.get("_proxy_pk")
         if proxy_pk:
-            self._on_success(proxy_pk)
+            ProxyMiddleware()._on_success(proxy_pk)
         return response
 
     def process_exception(self, request, exception, spider):
         proxy_pk = request.meta.get("_proxy_pk")
         if proxy_pk:
-            self._on_failure(proxy_pk)
+            ProxyMiddleware()._on_failure(proxy_pk)
         return None
 
     @staticmethod

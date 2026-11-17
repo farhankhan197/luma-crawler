@@ -133,7 +133,13 @@ def accept_invite(request):
 
 @protected_view
 def home(request):
-    return render(request, "accounts/home.html")
+    from lumacrawl.models import CrawlControl, CrawlRun
+
+    can_run = can(request.user, "run_scraper")
+    return render(request, "accounts/home.html", {
+        "active_run": CrawlRun.objects.filter(active_slot=1).first() if can_run else None,
+        "crawl_control": CrawlControl.objects.filter(pk=1).first() if can_run else None,
+    })
 
 
 @protected_view

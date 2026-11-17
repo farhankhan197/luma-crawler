@@ -82,3 +82,4 @@ class FrontierItem(scrapy.Item):
     priority = scrapy.Field()
     depth = scrapy.Field()
     discovered_from_url = scrapy.Field()
+    manual_submission_id = scrapy.Field()

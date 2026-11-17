@@ -29,6 +29,7 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("csv_path", type=str, help="Path to the proxy CSV file.")
+        parser.add_argument("--dry-run", action="store_true", help="Validate and count rows without database writes.")
 
     def handle(self, *args, **options):
         path = options["csv_path"]
@@ -89,6 +90,13 @@ class Command(BaseCommand):
                     "anonymity": anonymity,
                     "score": score,
                 })
+
+        if options["dry_run"]:
+            inserted = len(proxies_to_upsert)
+            self.stdout.write(self.style.SUCCESS(
+                f"Dry run: {inserted} eligible protocol rows; {skipped} invalid/transparent/SOCKS rows skipped."
+            ))
+            return
 
         # Upsert
         for p in proxies_to_upsert:

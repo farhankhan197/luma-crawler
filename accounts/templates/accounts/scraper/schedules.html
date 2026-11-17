@@ -1,0 +1,18 @@
+{% extends "accounts/base.html" %}
+{% block title %}Schedules · Luma platform{% endblock %}
+{% block breadcrumb %}Schedules{% endblock %}
+{% block content %}
+<h1>Crawl schedules</h1>
+<section class="card">
+<h2>Add schedule</h2>
+<form method="post">{% csrf_token %}
+<label for="name">Name</label><input id="name" name="name" required>
+<label for="profile">Run profile</label><select id="profile" name="profile">{% for profile in profiles %}<option value="{{ profile.pk }}">{{ profile.name }}</option>{% endfor %}</select>
+<label for="timezone">Time zone</label><input id="timezone" name="timezone" value="Asia/Kolkata" required>
+<label for="local-time">Local time</label><input id="local-time" name="local_time" type="time" required>
+<fieldset><legend>Weekdays (leave all clear to run daily)</legend>
+{% for day,label in weekday_choices %}<label><input type="checkbox" name="weekdays" value="{{ day }}">{{ label }}</label>{% endfor %}</fieldset>
+<button type="submit">Save schedule</button></form>
+</section>
+{% for schedule in schedules %}<section class="card"><h2>{{ schedule.name }}</h2><p>{{ schedule.profile.name }} · {{ schedule.timezone }} · next: {{ schedule.next_run_at }}</p>{% for key,dates in previews %}{% if key == schedule.pk %}<ol>{% for date in dates %}<li>{{ date }}</li>{% endfor %}</ol>{% endif %}{% endfor %}<form method="post" action="{% url 'accounts:toggle_schedule' schedule.pk %}">{% csrf_token %}<button type="submit">Disable</button></form></section>{% empty %}<p>No schedules yet.</p>{% endfor %}
+{% endblock %}

@@ -240,6 +240,7 @@ class FrontierPipeline:
             url=url,
             defaults={
                 "kind": data.get("kind", "event"),
+                "source": CrawlTarget.SOURCE_SEED if data.get("kind") in {"seed", "city", "category"} else CrawlTarget.SOURCE_DISCOVERED,
                 "luma_id": data.get("luma_id", ""),
                 "country": data.get("country", ""),
                 "status": CrawlTarget.STATUS_PENDING,
@@ -257,6 +258,9 @@ class FrontierPipeline:
         kind = data.get("kind")
         if kind and target.kind != kind:
             updates["kind"] = kind
+        if created:
+            source = CrawlTarget.SOURCE_SEED if kind in {"seed", "city", "category"} else CrawlTarget.SOURCE_DISCOVERED
+            updates["source"] = source
         if updates:
             CrawlTarget.objects.filter(pk=target.pk).update(**updates)
         return data

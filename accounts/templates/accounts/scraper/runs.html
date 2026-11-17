@@ -1,0 +1,28 @@
+{% extends "accounts/base.html" %}
+{% block title %}Scraper runs · Luma platform{% endblock %}
+{% block breadcrumb %}Scraper runs{% endblock %}
+{% block content %}
+<h1>Scraper runs</h1>
+{% if control.pause_reason %}<section class="card" role="alert"><strong>Run paused:</strong> {{ control.pause_reason }}</section>{% endif %}
+{% if not active_run %}
+<section class="card">
+  <h2>Start a crawl</h2>
+  <form method="post">{% csrf_token %}
+    <label for="profile">Run profile</label>
+    <select name="profile" id="profile" required>
+      {% for profile in profiles %}<option value="{{ profile.slug }}">{{ profile.name }}</option>{% endfor %}
+    </select>
+    <button type="submit">Start now</button>
+  </form>
+</section>
+{% else %}
+<section class="card"><h2>Active run</h2>
+<p><a href="{% url 'accounts:run_detail' active_run.pk %}">Run #{{ active_run.pk }}</a> · {{ active_run.profile.name }} · {{ active_run.get_status_display }}</p>
+</section>
+{% endif %}
+<section class="card"><h2>Recent runs</h2>
+{% if runs %}<table><thead><tr><th>Run</th><th>Profile</th><th>Status</th><th>Started</th><th>Pages</th></tr></thead><tbody>
+{% for run in runs %}<tr><td><a href="{% url 'accounts:run_detail' run.pk %}">#{{ run.pk }}</a></td><td>{{ run.profile.name|default:"—" }}</td><td>{{ run.get_status_display }}</td><td>{{ run.started_at|date:"Y-m-d H:i T" }}</td><td>{{ run.stats.pages_fetched|default:0 }}</td></tr>{% endfor %}
+</tbody></table>{% else %}<p>No crawl runs yet.</p>{% endif %}
+</section>
+{% endblock %}

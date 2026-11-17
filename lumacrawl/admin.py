@@ -6,7 +6,7 @@ Django admin registrations for all models.
 from django.contrib import admin
 from .models import (
     Host, Event, EventHost, EventSnapshot,
-    CrawlTarget, Proxy, CrawlRun, SchemaObservation,
+    CrawlTarget, Proxy, CrawlRun, CrawlControl, RunProfile, CrawlScope, CrawlSchedule, UrlSubmission, SchemaObservation,
     InstagramPost,
 )
 
@@ -72,12 +72,67 @@ class ProxyAdmin(admin.ModelAdmin):
 
 @admin.register(CrawlRun)
 class CrawlRunAdmin(admin.ModelAdmin):
-    list_display = ["id", "started_at", "finished_at", "get_pages_fetched"]
-    readonly_fields = ["started_at", "finished_at", "stats"]
+    list_display = ["id", "profile", "status", "started_at", "finished_at", "get_pages_fetched"]
+    readonly_fields = [
+        "started_at", "finished_at", "profile", "started_by", "heartbeat_at",
+        "process_id", "process_started_at", "status", "active_slot", "stats", "events",
+    ]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
     @admin.display(description="Pages Fetched")
     def get_pages_fetched(self, obj):
         return obj.stats.get("pages_fetched", 0)
+
+
+@admin.register(CrawlControl)
+class CrawlControlAdmin(admin.ModelAdmin):
+    list_display = ["id", "state", "pause_reason", "updated_at", "scheduler_heartbeat_at"]
+    readonly_fields = ["id", "state", "pause_reason", "updated_at", "scheduler_heartbeat_at"]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(RunProfile)
+class RunProfileAdmin(admin.ModelAdmin):
+    list_display = ["slug", "name", "enabled"]
+    readonly_fields = ["slug", "name", "options", "enabled"]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+for read_only_model in (CrawlScope, CrawlSchedule, UrlSubmission):
+    admin.site.register(read_only_model)
 
 
 @admin.register(SchemaObservation)

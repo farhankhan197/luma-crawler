@@ -14,6 +14,7 @@ env = environ.Env(
     USE_PROXIES=(bool, False),
     CRAWL_MAX_CONCURRENCY=(int, 4),
     CRAWL_START_DELAY=(float, 1.5),
+    CRAWL_MAX_REQUESTS_PER_SECOND=(float, 0.5),
     RECRAWL_FUTURE_HOURS=(int, 24),
     HOST_YIELD_DECAY=(float, 0.9),
     SCHEMA_DRIFT_THRESHOLD=(float, 0.20),
@@ -37,6 +38,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "django.contrib.humanize",
     "lumacrawl",
     "accounts.apps.AccountsConfig",
 ]
@@ -127,6 +129,7 @@ PROXY_CSV_PATH = env("PROXY_CSV_PATH", default="proxies.csv")
 PROXY_HEALTHCHECK_URL = env("PROXY_HEALTHCHECK_URL", default="https://httpbin.org/ip")
 CRAWL_MAX_CONCURRENCY = env("CRAWL_MAX_CONCURRENCY")
 CRAWL_START_DELAY = env("CRAWL_START_DELAY")
+CRAWL_MAX_REQUESTS_PER_SECOND = env("CRAWL_MAX_REQUESTS_PER_SECOND")
 RECRAWL_FUTURE_HOURS = env("RECRAWL_FUTURE_HOURS")
 HOST_YIELD_DECAY = env("HOST_YIELD_DECAY")
 SCHEMA_DRIFT_THRESHOLD = env("SCHEMA_DRIFT_THRESHOLD")

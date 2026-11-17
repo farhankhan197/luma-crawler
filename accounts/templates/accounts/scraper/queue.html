@@ -1,0 +1,13 @@
+{% extends "accounts/base.html" %}
+{% block title %}Crawl queue · Luma platform{% endblock %}
+{% block breadcrumb %}Queue{% endblock %}
+{% block content %}
+<h1>Crawl queue</h1>
+<section class="card"><form method="get">
+<label for="status">Status</label><select id="status" name="status"><option value="">All</option>{% for value,label in statuses %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select>
+<label for="kind">Kind</label><select id="kind" name="kind"><option value="">All</option>{% for value,label in kinds %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select>
+<label for="source">Source</label><select id="source" name="source"><option value="">All</option>{% for value,label in sources %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select><button type="submit">Filter</button></form></section>
+<section class="card"><table><thead><tr><th>URL</th><th>Kind</th><th>Source</th><th>Status</th><th>Priority</th><th>Actions</th></tr></thead><tbody>
+{% for target in targets %}<tr><td><a href="{{ target.url }}">{{ target.url }}</a></td><td>{{ target.get_kind_display }}</td><td>{{ target.get_source_display }}</td><td>{{ target.get_status_display }}</td><td>{{ target.priority }}</td><td><form method="post">{% csrf_token %}<input type="hidden" name="target_id" value="{{ target.pk }}"><button name="action" value="retry">Retry</button><button name="action" value="cancel">Cancel</button><button name="action" value="bump">Bump priority</button></form></td></tr>{% empty %}<tr><td colspan="6">No crawl targets found.</td></tr>{% endfor %}
+</tbody></table></section>
+{% endblock %}
