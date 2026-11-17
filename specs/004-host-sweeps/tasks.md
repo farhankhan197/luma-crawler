@@ -1,6 +1,6 @@
 # Spec 004 tasks
 
-Status: in progress (started 2026-11-17)
+Status: complete; all tasks verified 2026-11-17 (owner acceptance pending)
 
 | Task | Requirement IDs | Files/area | Verification | Status |
 |---|---|---|---|---|
@@ -15,4 +15,4 @@ Status: in progress (started 2026-11-17)
 | TASK-004-09: Confirm content hash and change-only snapshots | REQ-004-11 | `crawler/pipelines.py`, tests | Title change creates one snapshot; no change creates none | Complete; verified 2026-11-17 |
 | TASK-004-10: Events, Event detail, Hosts, Host detail pages | REQ-004-12 | `accounts/data_views.py`, URLs, templates, exports, `tests/test_spec004_pages.py` | Filters/search work; CSV/Excel stream; Re-sweep role-gated | Complete; verified 2026-11-17 |
 | TASK-004-11: Data quality page and fix actions | REQ-004-13 | `accounts/quality_views.py`, template, `tests/test_spec004_quality.py` | Seeded problems counted; each fix runs its command | Complete; verified 2026-11-17 |
-| TASK-004-12: Backup, migrate, enqueue, verify, report | all | STATUS.md, DEVIATIONS.md | Full verification; disposable migration proof; dry run then apply | Pending |
+| TASK-004-12: Backup, migrate, enqueue, verify, report | all | STATUS.md, DEVIATIONS.md | Full verification; disposable migration proof; dry run then apply | Complete; verified 2026-11-17 |
