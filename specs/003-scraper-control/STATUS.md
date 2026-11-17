@@ -1,6 +1,6 @@
 # Spec 003 status
 
-Status: in progress; TASK-003-01 complete; TASK-003-02 through TASK-003-06 implemented pending verification (2026-11-17).
+Status: complete; TASK-003-01 through TASK-003-07 implemented and verified (2026-11-17).
 
 ## Approved decisions
 
@@ -35,13 +35,13 @@ The default `CrawlScope` is India (`IN`) with unrestricted Indian cities and cat
 - Run monitoring: five-second HTMX polling and completion emails to active Admin/Scraper Operator accounts.
 - Proxies: existing import and middleware already filter to elite/anonymous HTTP(S), use score-weighted selection, cooldown, and direct fallback. Added an Admin-only interface, explicit upload/dry-run import, runtime toggle (config default remains false), and shared global request limiter.
 
-## Environment verification limitation
+## Environment verification
 
-The Windows global Python 3.12 environment lacks `pyotp`, a required dependency. The project `.venv` is Linux Python 3.14; invoking WSL from this managed workspace returned `Wsl/E_ACCESSDENIED`, and Git Bash likewise returned `Bash/E_ACCESSDENIED`. Therefore application tests and `scripts/verify.sh` have not yet run for TASK-003-02 onward. This must be resolved in a permitted project Python environment before the spec can be marked complete. No active database migration has been applied beyond the previously accepted 0007 foundation migration.
+The earlier `pyotp`/WSL limitation was resolved by installing the missing test dependencies (`pyotp`, `ruff`) into the permitted Windows Python 3.12 environment. Application tests, `scripts/verify.sh`, `manage.py check`, and `makemigrations --check` now run directly. No live crawl was run.
 
 ### Backup and migration evidence
 
-Fresh SQLite online backup, stored outside the repository before any migration:
+Fresh SQLite online backup, taken outside the repository before any active Spec 003 migration:
 
 ```text
 C:\Users\farha\Documents\LumaCrawlerBackups\luma_crawler_20261117T044913Z.sqlite3
@@ -50,29 +50,43 @@ tables: 26
 SHA-256: 6eb6530e54444cc2200bfd4bda1ddceae97d6d33ba62a2f3ae8398e4cc8515c9
 ```
 
-The disposable-copy forward and reverse proof was run with:
+Second online backup, taken before applying migrations 0008–0010 to the active database:
+
+```text
+C:\Users\farha\Documents\LumaCrawlerBackups\luma_crawler_20261117T090913Z.sqlite3
+integrity_check: ok
+tables: 25
+SHA-256: 75f7646198ef75d49f9ae50c00578f3e2a3eabbb57adf9c07df4ca5cfaf59077
+```
+
+The disposable-copy forward and reverse proof now targets the final migration:
 
 ```text
 python scripts/test_spec003_migration.py C:\Users\farha\Documents\LumaCrawlerBackups\luma_crawler_20261117T044913Z.sqlite3
 ```
 
-Output summary: forward and reverse passed; 71,099 target IDs preserved; 2,306 host rows restored on reverse; forward classification produced 2,306 `host_profile`, zero `host_calendar`, and zero ambiguous rows; both copies reported `integrity_check=ok`; concurrent run claims from two processes resulted in one accepted and one database-rejected insert. Temporary copies were removed.
+Output summary: 0007–0010 applied forward and reversed, 71,099 target IDs preserved, 2,306 host rows restored on reverse, forward classification produced 2,306 `host_profile`, zero `host_calendar`, and zero ambiguous rows, both copies reported `integrity_check=ok`, and concurrent run claims from two processes resulted in one accepted and one database-rejected insert. The scratch restore proof passed with 25 tables and `integrity_check=ok`. Temporary copies were removed.
 
-Active migration:
+Active migrations:
 
 ```text
 python manage.py migrate lumacrawl 0007_spec003_foundation --noinput
 Applying lumacrawl.0007_spec003_foundation... OK
 Spec 003 target migration: total=71099, host_profile=2306, host_calendar=0, ambiguous=0; no rows dropped.
+
+python manage.py migrate lumacrawl --noinput
+Applying lumacrawl.0008_run_control... OK
+Applying lumacrawl.0009_process_identity... OK
+Applying lumacrawl.0010_scheduling_scope_submission... OK
 ```
 
-Post-migration active database: integrity `ok`; SQLite `journal_mode=wal`, `busy_timeout=60000`; 71,099 targets with 2,306 `host_profile`; 18 historical runs marked completed, zero active; 2,358 events, 2,765 hosts, and 53 Instagram posts retained; `USE_PROXIES=False`.
+Post-migration active database: integrity `ok`; SQLite `journal_mode=wal`, `busy_timeout=60000`; 71,099 targets with 2,306 `host_profile`, 203 events, 3 cities, 52 categories, and 68,535 seeds; sources 68,590 seed and 2,509 discovered; four run profiles seeded; zero active runs; 2,358 events, 2,765 hosts, and 53 Instagram posts retained; no schedules, scope versions, rate rows, or submissions yet; `USE_PROXIES=False`.
 
 ### Verification
 
 ```text
 python -m pytest -q
-123 passed in 40.09s
+159 passed, 9 warnings in 86.86s
 
 python manage.py check
 System check identified no issues (0 silenced).
@@ -80,13 +94,19 @@ System check identified no issues (0 silenced).
 python manage.py makemigrations --check --dry-run
 No changes detected
 
+python manage.py migrate --check
+(no pending migrations)
+
 python scripts/test_sqlite_concurrency.py
 SQLite concurrent writes passed: journal_mode=wal, processes=2, rows=200, busy_timeout_ms=60000
+
+python scripts/check_secrets.py
+Secret check passed: no token-like strings in tracked files.
 
 ruff check --select E4,E7,E9,F <changed Python files>
 All checks passed!
 ```
 
-The new foundation tests were first run before implementation and failed because `CrawlRun.status`/`active_slot`, the host-kind constants, and WAL mode were not yet present. After implementation, all five Spec 003 foundation tests passed; the full test run also includes the target migration and exclusion tests.
+The Spec 003 tests cover run launch and concurrency, pause/resume/stop, dead-process detection, block pause and email, schedule due/skip behavior and next-five previews, scope and rate permissions with the server ceiling, typed submissions for all five kinds, mismatch and bulk partial errors, queue actions, 5-second progress markup, run-report email, and proxy-mode request-rate accounting. Foundation tests were written first and failed before implementation; the final full run passes.
 
 No live crawl was run. No ambiguous production target rows were found.
