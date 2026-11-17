@@ -42,6 +42,11 @@ class HostPipeline:
 
         now = timezone.now()
         with transaction.atomic():
+            existing = Host.objects.filter(luma_id=luma_id).first()
+            if existing and (existing.excluded or existing.opted_out):
+                logger.info("HostPipeline: keeping excluded host %s cleared", luma_id)
+                data["_host_pk"] = existing.pk
+                return data
             host, created = Host.objects.update_or_create(
                 luma_id=luma_id,
                 defaults={
@@ -217,6 +222,10 @@ class EventPipeline:
         if not luma_id:
             return None
 
+        existing = Host.objects.filter(luma_id=luma_id).first()
+        if existing and (existing.excluded or existing.opted_out):
+            return existing
+
         calendar, _ = Host.objects.update_or_create(
             luma_id=luma_id,
             defaults={
@@ -245,25 +254,31 @@ class EventPipeline:
             host_luma_id = host_ref.get("luma_id")
             if not host_luma_id:
                 continue
-            host, created = Host.objects.update_or_create(
-                luma_id=host_luma_id,
-                defaults={
-                    "kind": host_ref.get("kind", "user"),
-                    "slug": host_ref.get("slug", ""),
-                    "name": host_ref.get("name", ""),
-                    "bio": host_ref.get("bio", ""),
-                    "avatar_url": host_ref.get("avatar_url", ""),
-                    "website": host_ref.get("website", ""),
-                    "social_links": host_ref.get("social_links", {}),
-                    "timezone": host_ref.get("timezone", ""),
-                    "is_verified": host_ref.get("is_verified"),
-                    "joined_at": host_ref.get("joined_at"),
-                    "event_hosted_count": host_ref.get("event_hosted_count"),
-                    "event_attended_count": host_ref.get("event_attended_count"),
-                    "event_together_count": host_ref.get("event_together_count"),
-                    "raw_json": host_ref.get("raw_json", {}),
-                },
-            )
+            existing_host = Host.objects.filter(luma_id=host_luma_id).first()
+            if existing_host and (existing_host.excluded or existing_host.opted_out):
+                # Keep the opt-out: link the event but never repopulate fields.
+                host = existing_host
+                created = False
+            else:
+                host, created = Host.objects.update_or_create(
+                    luma_id=host_luma_id,
+                    defaults={
+                        "kind": host_ref.get("kind", "user"),
+                        "slug": host_ref.get("slug", ""),
+                        "name": host_ref.get("name", ""),
+                        "bio": host_ref.get("bio", ""),
+                        "avatar_url": host_ref.get("avatar_url", ""),
+                        "website": host_ref.get("website", ""),
+                        "social_links": host_ref.get("social_links", {}),
+                        "timezone": host_ref.get("timezone", ""),
+                        "is_verified": host_ref.get("is_verified"),
+                        "joined_at": host_ref.get("joined_at"),
+                        "event_hosted_count": host_ref.get("event_hosted_count"),
+                        "event_attended_count": host_ref.get("event_attended_count"),
+                        "event_together_count": host_ref.get("event_together_count"),
+                        "raw_json": host_ref.get("raw_json", {}),
+                    },
+                )
             if created and not host.first_seen_at:
                 host.first_seen_at = now
                 host.save(update_fields=["first_seen_at"])

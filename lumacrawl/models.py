@@ -51,6 +51,12 @@ class Host(models.Model):
         default=False,
         help_text="Set True to clear profile data and prevent re-collection.",
     )
+    opted_out = models.BooleanField(
+        default=False, db_index=True,
+        help_text="Owner asked not to be collected; profile fields are cleared.",
+    )
+    opted_out_at = models.DateTimeField(null=True, blank=True)
+    opt_out_reason = models.TextField(blank=True)
 
     # Crawl metadata
     first_seen_at = models.DateTimeField(null=True, blank=True)
@@ -76,8 +82,12 @@ class Host(models.Model):
     def __str__(self):
         return f"{self.name or self.slug} ({self.luma_id})"
 
-    def clear_profile(self):
-        """Remove PII fields and mark excluded. Used by exclude_host command."""
+    def clear_profile(self, reason: str = ""):
+        """Remove PII fields and mark excluded/opted out.
+
+        Used by the ``exclude_host`` command and by the Data quality fix
+        actions. The row is kept so re-collection can be blocked.
+        """
         self.name = ""
         self.bio = ""
         self.avatar_url = ""
@@ -91,12 +101,16 @@ class Host(models.Model):
         self.event_together_count = None
         self.raw_json = {}
         self.excluded = True
+        self.opted_out = True
+        self.opted_out_at = self.opted_out_at or timezone.now()
+        if reason:
+            self.opt_out_reason = reason
         self.save(
             update_fields=[
                 "name", "bio", "avatar_url", "website",
                 "social_links", "timezone", "is_verified", "joined_at",
                 "event_hosted_count", "event_attended_count", "event_together_count",
-                "raw_json", "excluded",
+                "raw_json", "excluded", "opted_out", "opted_out_at", "opt_out_reason",
             ]
         )
 

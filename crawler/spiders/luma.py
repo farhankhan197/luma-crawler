@@ -548,6 +548,11 @@ class LumaSpider(scrapy.Spider):
         if not data.get("luma_id"):
             return
 
+        from lumacrawl.models import Host
+        if Host.objects.filter(luma_id=data["luma_id"], excluded=True).exists():
+            logger.info("Skipping excluded calendar %s", data["luma_id"])
+            return
+
         item = HostItem()
         for field in HostItem.fields:
             if field in data:
