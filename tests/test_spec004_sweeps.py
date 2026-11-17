@@ -170,3 +170,55 @@ class TestSpiderRouting:
         response = self._response("https://api.luma.com/calendar/get-items?period=past", meta)
         results = list(spider._handle_sweep_api(response, load("api_calendar_past_page2")))
         assert not [r for r in results if hasattr(r, "url")]
+
+
+@pytest.mark.django_db
+class TestSweepCompletion:
+    def test_clean_profile_sweep_sets_complete(self):
+        host = Host.objects.create(luma_id="usr-1", kind=Host.KIND_USER, slug="alice")
+        spider = LumaSpider()
+        spider._record_sweep_complete("profile", "usr-1", "past")
+        host.refresh_from_db()
+        assert host.profile_swept_at is not None
+        assert host.past_events_complete is True
+
+    def test_personal_calendar_requires_both_routes(self):
+        calendar = Host.objects.create(luma_id="cal-1", kind=Host.KIND_CALENDAR)
+        host = Host.objects.create(
+            luma_id="usr-1", kind=Host.KIND_USER, personal_calendar=calendar,
+        )
+        spider = LumaSpider()
+        spider._record_sweep_complete("profile", "usr-1", "past")
+        host.refresh_from_db()
+        assert host.past_events_complete is False
+        spider._record_sweep_complete("calendar", "cal-1", "past")
+        host.refresh_from_db()
+        assert host.past_events_complete is True
+
+    def test_failure_clears_flag_and_queues_retry(self):
+        from lumacrawl.models import CrawlTarget
+
+        host = Host.objects.create(luma_id="usr-1", kind=Host.KIND_USER, slug="alice")
+        target = CrawlTarget.objects.create(
+            url="https://luma.com/user/alice", kind=CrawlTarget.KIND_HOST_PROFILE,
+            status=CrawlTarget.STATUS_DONE,
+        )
+        spider = LumaSpider()
+        spider._record_sweep_complete("profile", "usr-1", "past")
+        host.refresh_from_db()
+        assert host.past_events_complete is True
+
+        spider._sweep_failed(SimpleNamespace(meta={
+            "sweep_route": "profile", "sweep_host_luma_id": "usr-1",
+            "sweep_period": "past", "source_url": "https://luma.com/user/alice",
+        }))
+        host.refresh_from_db()
+        target.refresh_from_db()
+        assert host.past_events_complete is False
+        assert host.profile_swept_at is None
+        assert target.status == CrawlTarget.STATUS_PENDING
+        assert target.priority >= 90
+
+        spider._record_sweep_complete("profile", "usr-1", "past")
+        host.refresh_from_db()
+        assert host.past_events_complete is True

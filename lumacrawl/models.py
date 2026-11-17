@@ -56,6 +56,12 @@ class Host(models.Model):
     first_seen_at = models.DateTimeField(null=True, blank=True)
     last_crawled_at = models.DateTimeField(null=True, blank=True)
 
+    # Sweep completeness. Timestamps are set only when a route's past list
+    # reached its last page without error.
+    profile_swept_at = models.DateTimeField(null=True, blank=True)
+    calendar_swept_at = models.DateTimeField(null=True, blank=True)
+    past_events_complete = models.BooleanField(default=False, db_index=True)
+
     # Learning: EMA of new events found per host crawl
     yield_score = models.FloatField(
         default=0.5,

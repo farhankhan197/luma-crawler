@@ -346,7 +346,8 @@ class LumaSpider(scrapy.Spider):
         if (target_kind == "host_calendar" and page_kind == PAGE_KIND_HOST
                 and str(target_luma_id).startswith("cal-")):
             yield from self._start_sweep(
-                "calendar", target_luma_id, target_luma_id, canonical_url, depth,
+                "calendar", target_luma_id, target_luma_id,
+                response.meta.get("target_url") or canonical_url, depth,
             )
             return
 
@@ -671,17 +672,80 @@ class LumaSpider(scrapy.Spider):
             )
 
     def _record_sweep_complete(self, route, host_luma_id, period):
-        """Hook for completion tracking; filled in by the completeness task."""
-        return
+        """Mark a route's past list complete and recompute the host flag."""
+        if period != "past" or not host_luma_id:
+            return
+        from django.utils import timezone
+        from lumacrawl.models import Host
+
+        host = Host.objects.filter(luma_id=host_luma_id).first()
+        if not host:
+            host, _ = Host.objects.get_or_create(
+                luma_id=host_luma_id,
+                defaults={"kind": Host.KIND_CALENDAR if route == "calendar" else Host.KIND_USER},
+            )
+        field = "profile_swept_at" if route == "profile" else "calendar_swept_at"
+        setattr(host, field, timezone.now())
+        host.save(update_fields=[field])
+        self._recompute_past_complete(host)
+
+        if route == "calendar":
+            # A personal calendar's completion also satisfies its owner's
+            # calendar route.
+            owners = Host.objects.filter(personal_calendar=host)
+            for owner in owners:
+                owner.calendar_swept_at = host.calendar_swept_at
+                owner.save(update_fields=["calendar_swept_at"])
+                self._recompute_past_complete(owner)
+
+    @staticmethod
+    def _recompute_past_complete(host):
+        """A host is complete only when every required route finished."""
+        required = []
+        if host.kind == host.KIND_USER:
+            required.append("profile_swept_at")
+        if host.kind == host.KIND_CALENDAR or host.personal_calendar_id:
+            required.append("calendar_swept_at")
+        complete = bool(required) and all(getattr(host, field) for field in required)
+        if host.past_events_complete != complete:
+            host.past_events_complete = complete
+            host.save(update_fields=["past_events_complete"])
 
     def _sweep_failed(self, request):
-        """Hook for completion tracking; filled in by the completeness task."""
+        """Clear a route's completion and queue a retry before any re-crawl."""
+        from django.utils import timezone
+        from lumacrawl.models import CrawlTarget, Host
+
+        route = request.meta.get("sweep_route")
+        host_luma_id = request.meta.get("sweep_host_luma_id")
+        period = request.meta.get("sweep_period")
         logger.warning(
             "Host sweep request failed: route=%s host=%s period=%s",
-            request.meta.get("sweep_route"),
-            request.meta.get("sweep_host_luma_id"),
-            request.meta.get("sweep_period"),
+            route, host_luma_id, period,
         )
+        if period != "past" or not host_luma_id:
+            return
+
+        host = Host.objects.filter(luma_id=host_luma_id).first()
+        if host:
+            field = "profile_swept_at" if route == "profile" else "calendar_swept_at"
+            setattr(host, field, None)
+            host.past_events_complete = False
+            host.save(update_fields=[field, "past_events_complete"])
+            if route == "calendar":
+                for owner in Host.objects.filter(personal_calendar=host):
+                    owner.calendar_swept_at = None
+                    owner.past_events_complete = False
+                    owner.save(update_fields=["calendar_swept_at", "past_events_complete"])
+
+        source_url = canonicalise(request.meta.get("source_url") or "")
+        if source_url:
+            CrawlTarget.objects.filter(url=source_url).update(
+                status=CrawlTarget.STATUS_PENDING,
+                next_attempt_at=timezone.now(),
+                priority=90,
+                attempts=0,
+            )
 
     def _discovered_via_for_target(self, target_id):
         """Infer an event's first route from the target that discovered it."""
