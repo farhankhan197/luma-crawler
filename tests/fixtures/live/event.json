@@ -1,0 +1,343 @@
+{
+ "props": {
+  "initialUserData": null,
+  "randomSeed": 0.8136684145664758,
+  "countryCode": "IN",
+  "latitude": "28.65195",
+  "longitude": "77.23149",
+  "initialLocale": null,
+  "initialMessages": null,
+  "squarePreview": false,
+  "pageProps": {
+   "initialData": {
+    "kind": "event",
+    "data": {
+     "api_id": "evt-fixture-event-event",
+     "accepts_usdc_for_usd": false,
+     "calendar": {
+      "access_level": "public",
+      "api_id": "cal-fixture-calendar-calendar",
+      "avatar_url": "https://example.test/avatar.png",
+      "coordinate": null,
+      "cover_image_url": null,
+      "description_short": null,
+      "end_date": null,
+      "event_submission_restriction": "open",
+      "google_measurement_id": null,
+      "instagram_handle": "",
+      "is_blocked": false,
+      "is_verified": false,
+      "launch_status": "launched",
+      "linkedin_handle": "",
+      "location": null,
+      "luma_plan": "free",
+      "luma_plus_active": false,
+      "meta_pixel_id": null,
+      "name": "Fixture Host",
+      "personal_user_api_id": "usr-fixture-host-host",
+      "refund_policy": null,
+      "slug": "fixture-slug",
+      "social_image_url": null,
+      "start_date": null,
+      "stripe_account_id": null,
+      "tax_config": null,
+      "tiktok_handle": "",
+      "tint_color": "#F31A7C",
+      "track_meta_ads_from_luma": false,
+      "twitter_handle": "",
+      "website": "",
+      "youtube_handle": "",
+      "is_personal": true,
+      "personal_user": {
+       "api_id": "usr-fixture-host",
+       "avatar_url": "https://example.test/avatar.png",
+       "bio_short": "",
+       "first_name": "Fixture",
+       "last_name": "Host",
+       "instagram_handle": "",
+       "is_verified": false,
+       "linkedin_handle": "",
+       "name": "Fixture Host",
+       "tiktok_handle": "",
+       "timezone": "Asia/Kolkata",
+       "twitter_handle": "",
+       "username": "fixture-host",
+       "website": "",
+       "youtube_handle": ""
+      },
+      "timezone": null,
+      "charges_enabled": null,
+      "payment_methods": []
+     },
+     "meta_pixel_id": null,
+     "coupon": null,
+     "google_measurement_id": null,
+     "contact_host_via_chat": false,
+     "contact_host_thread": null,
+     "stripe_account_id": null,
+     "payment_methods": [],
+     "tax_config": null,
+     "event": {
+      "api_id": "evt-fixture-event-event",
+      "calendar_api_id": "cal-fixture-calendar-calendar",
+      "cover_url": "https://example.test/cover.jpg",
+      "end_at": "2027-01-24T03:30:00.000Z",
+      "event_type": "independent",
+      "hide_rsvp": false,
+      "location_type": "offline",
+      "name": "Fixture Event",
+      "one_to_one": true,
+      "recurrence_id": null,
+      "show_guest_list": true,
+      "social_image_url": "https://example.test/cover.jpg",
+      "start_at": "2027-01-24T01:30:00.000Z",
+      "timezone": "Asia/Kolkata",
+      "url": "fixture-event",
+      "user_api_id": "usr-fixture-host-host",
+      "visibility": "public",
+      "virtual_info": {
+       "has_access": false
+      },
+      "geo_address_info": {
+       "city": "Fixture City",
+       "type": "google",
+       "region": "Fixture Region",
+       "address": "Sample address, Fixture City",
+       "country": "India",
+       "place_id": "fixture-place",
+       "localized": {
+        "hi": {
+         "city": "Fixture City",
+         "region": "Fixture Region",
+         "address": "Sample address, Fixture City",
+         "country": "भारत",
+         "city_state": "Fixture City, India",
+         "sublocality": "सेक्टर 31",
+         "full_address": "Sample address, Fixture City",
+         "region_short": "FR",
+         "short_address": "Sample address, Fixture City"
+        }
+       },
+       "city_state": "Fixture City, India",
+       "description": "",
+       "sublocality": "Sector 31",
+       "country_code": "IN",
+       "full_address": "Sample address, Fixture City",
+       "region_short": "FR",
+       "short_address": "Sample address, Fixture City",
+       "place_coordinate": {
+        "latitude": 28.440560500000004,
+        "longitude": 77.31715319999999
+       },
+       "apple_maps_place_id": "fixture-place",
+       "mode": "shown"
+      },
+      "geo_address_visibility": "public",
+      "coordinate": {
+       "longitude": 77.31715319999999,
+       "latitude": 28.440560500000004
+      },
+      "waitlist_enabled": false,
+      "waitlist_status": "disabled"
+     },
+     "start_at": "2027-01-24T01:30:00.000Z",
+     "guest_data": {},
+     "custom_ticket_time": null,
+     "featured_guests": [],
+     "has_available_ticket_types": true,
+     "refund_policy": null,
+     "guest_count": 4,
+     "ticket_count": 4,
+     "hosts": [
+      {
+       "api_id": "usr-fixture-host-host",
+       "avatar_url": "https://example.test/avatar.png",
+       "bio_short": "",
+       "first_name": "Fixture",
+       "last_name": "Host",
+       "instagram_handle": "",
+       "is_verified": false,
+       "linkedin_handle": "",
+       "name": "Fixture Host",
+       "tiktok_handle": "",
+       "timezone": "Asia/Kolkata",
+       "twitter_handle": "",
+       "username": "fixture-host",
+       "website": "",
+       "youtube_handle": ""
+      },
+      {
+       "api_id": "usr-fixture-host-cohost",
+       "avatar_url": "https://example.test/avatar.png",
+       "bio_short": "",
+       "first_name": "Fixture",
+       "last_name": "Host",
+       "instagram_handle": "",
+       "is_verified": false,
+       "linkedin_handle": "",
+       "name": "Fixture Host",
+       "tiktok_handle": "",
+       "timezone": "Asia/Kolkata",
+       "twitter_handle": "",
+       "username": "fixture-host",
+       "website": "",
+       "youtube_handle": ""
+      }
+     ],
+     "referred_by": null,
+     "cover_image": {
+      "colors": [
+       "#e6e2d5",
+       "#272727"
+      ],
+      "palette": {
+       "neutral": [
+        {
+         "color": "#e6e2d4",
+         "percentage": 19.28
+        },
+        {
+         "color": "#ece8db",
+         "percentage": 15.82
+        },
+        {
+         "color": "#e0dccf",
+         "percentage": 15.32
+        },
+        {
+         "color": "#272727",
+         "percentage": 8.26
+        }
+       ],
+       "vibrant": []
+      }
+     },
+     "cover_video": null,
+     "social_image": {
+      "cdn_url": "https://example.test/cover.jpg",
+      "width": 1200,
+      "height": 630,
+      "mime_type": "image/png"
+     },
+     "social_video": null,
+     "sessions": [],
+     "ticket_types": [
+      {
+       "api_id": "ttype-ZN1h8B34gqkWBJo",
+       "cents": null,
+       "currency": null,
+       "description": "",
+       "end_at": null,
+       "ethereum_token_requirements": [],
+       "event_api_id": "evt-fixture-event",
+       "is_flexible": false,
+       "is_hidden": false,
+       "max_capacity": null,
+       "max_per_guest": null,
+       "membership_restriction": null,
+       "min_cents": null,
+       "position": "6",
+       "name": "Standard",
+       "require_approval": false,
+       "start_at": null,
+       "time_window_name_format": null,
+       "timezone": null,
+       "tint_color": null,
+       "type": "free",
+       "valid_end_at": null,
+       "valid_start_at": null,
+       "num_tickets_registered": 4,
+       "num_guests": 4,
+       "spots_remaining": null,
+       "is_disabled": false
+      }
+     ],
+     "featured_infos": [],
+     "categories": [
+      {
+       "api_id": "cat-0Km9ZnuBjFAjwFl",
+       "description": "From running clubs to pickleball tournaments, take part in a fitness event to challenge yourself and connect with old and new friends.",
+       "event_count": 1451,
+       "hero_image_desktop_url": "https://images.lumacdn.com/uploads/dk/86ee3654-c460-40b2-9bf6-37e93f43c434.png",
+       "icon_url": "https://images.lumacdn.com/uploads/7b/f3930d36-b2f2-4df3-8db6-798df9b0897f.png",
+       "name": "Fitness",
+       "page_title": "Fitness Events",
+       "simple_icon_url": "https://images.lumacdn.com/uploads/w4/5281e210-fc19-4d94-9885-9ec1f9e5c579.png",
+       "slug": "fixture-slug",
+       "social_image_url": "https://example.test/cover.jpg",
+       "subscriber_count": 22677,
+       "tint_color": "#5DA3C9"
+      }
+     ],
+     "ticket_info": {
+      "price": null,
+      "is_free": true,
+      "max_price": null,
+      "is_sold_out": false,
+      "spots_remaining": null,
+      "is_near_capacity": false,
+      "require_approval": false
+     },
+     "registration_availability": "open",
+     "subscribed_to_calendar": false,
+     "collaborating_calendars": [],
+     "event_invite": null,
+     "manager_info": null,
+     "guest_info": null,
+     "host_info": null,
+     "sold_out": false,
+     "locale": "en",
+     "theme_meta": {
+      "theme": "legacy"
+     },
+     "ticket_transfer_enabled": false,
+     "tint_color": "#bebcb1",
+     "can_register_for_multiple_tickets": false,
+     "font_title": "roc-grotesk",
+     "description_mirror": {
+      "type": "doc",
+      "content": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "A fixture description for parser tests."
+         }
+        ]
+       }
+      ]
+     },
+     "eth_address_requirement": null,
+     "faqs": null,
+     "name_requirement": "full-name",
+     "phone_number_requirement": "required",
+     "solana_address_requirement": null,
+     "registration_questions": [],
+     "prefilled_answers": {},
+     "is_flagged": false,
+     "is_managing_calendar_admin": false,
+     "show_unlock_code_option": false,
+     "has_multiple_ticket_types": false,
+     "membership_tiers": [],
+     "membership_info": null,
+     "waitlist_active": false,
+     "route": null,
+     "featured_city": null
+    }
+   }
+  }
+ },
+ "page": "/[...url]",
+ "query": {
+  "url": [
+   "3taes3a9"
+  ]
+ },
+ "buildId": "vwt5_xYuSMXed5uWYQuKV",
+ "isFallback": false,
+ "isExperimentalCompile": false,
+ "gip": true,
+ "appGip": true,
+ "scriptLoader": []
+}

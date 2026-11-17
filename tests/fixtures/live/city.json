@@ -1,0 +1,686 @@
+{
+ "props": {
+  "initialUserData": null,
+  "randomSeed": 0.5570919787077242,
+  "countryCode": "IN",
+  "latitude": "28.65195",
+  "longitude": "77.23149",
+  "initialLocale": null,
+  "initialMessages": null,
+  "squarePreview": false,
+  "pageProps": {
+   "initialData": {
+    "kind": "discover-place",
+    "data": {
+     "place": {
+      "api_id": "discplace-fixture-city-city",
+      "coordinate": {
+       "longitude": 77.23,
+       "latitude": 28.61
+      },
+      "description": "In New Delhi, you can find networking meetups, influencer hangouts, and social impact gatherings. They highlight the city’s vibrant entrepreneurial and tech scene, where people come together to innovate, connect, and make a difference.",
+      "event_count": 5,
+      "featured_event_api_ids": [],
+      "geo_continent": "apac",
+      "hero_image_desktop_url": "https://images.lumacdn.com/discovery/newdelhi-desktop.jpg",
+      "hero_image_mobile_url": "https://images.lumacdn.com/discovery/newdelhi-mobile.jpg",
+      "hero_image_square_url": "https://images.lumacdn.com/discovery/newdelhi-square.jpg",
+      "icon_url": "https://images.lumacdn.com/discovery/newdelhi-icon.png",
+      "is_launched": true,
+      "locales": [
+       "hi",
+       "en"
+      ],
+      "name": "Fixture City",
+      "publication_name": "What’s happening in New Delhi",
+      "slug": "fixture-slug",
+      "social_image_url": "https://example.test/cover.jpg",
+      "timezone": "Asia/Calcutta",
+      "tint_color": "#d6826b",
+      "geo_continent_name": "Asia & Pacific"
+     },
+     "is_subscriber": false,
+     "events": [
+      {
+       "api_id": "calev-fixture-0",
+       "event": {
+        "api_id": "evt-fixture-event-city-0",
+        "calendar_api_id": "cal-fixture-calendar-calendar",
+        "cover_url": "https://example.test/cover.jpg",
+        "end_at": "2026-11-20T21:00:00.000Z",
+        "event_type": "independent",
+        "hide_rsvp": false,
+        "location_type": "offline",
+        "name": "Fixture Event",
+        "one_to_one": true,
+        "recurrence_id": null,
+        "show_guest_list": false,
+        "social_image_url": "https://example.test/cover.jpg",
+        "start_at": "2026-11-20T15:30:00.000Z",
+        "timezone": "Asia/Kolkata",
+        "url": "fixture-event",
+        "user_api_id": "usr-fixture-host-host",
+        "visibility": "public",
+        "virtual_info": {
+         "has_access": false
+        },
+        "geo_address_info": {
+         "city": "Fixture City",
+         "type": "google",
+         "region": "Fixture Region",
+         "address": "Sample address, Fixture City",
+         "country": "India",
+         "place_id": "fixture-place",
+         "localized": {
+          "hi": {
+           "city": "Fixture City",
+           "region": "Fixture Region",
+           "address": "Sample address, Fixture City",
+           "country": "भारत",
+           "city_state": "Fixture City, India",
+           "sublocality": "MMTC Colony",
+           "full_address": "Sample address, Fixture City",
+           "region_short": "FR",
+           "short_address": "Sample address, Fixture City"
+          }
+         },
+         "city_state": "Fixture City, India",
+         "description": "",
+         "sublocality": "MMTC Colony",
+         "country_code": "IN",
+         "full_address": "Sample address, Fixture City",
+         "region_short": "FR",
+         "short_address": "Sample address, Fixture City",
+         "place_coordinate": {
+          "latitude": 28.5358701,
+          "longitude": 77.19750049999999
+         },
+         "apple_maps_place_id": "fixture-place",
+         "mode": "shown"
+        },
+        "geo_address_visibility": "public",
+        "coordinate": {
+         "longitude": 77.19750049999999,
+         "latitude": 28.5358701
+        },
+        "waitlist_enabled": false,
+        "waitlist_status": "disabled"
+       },
+       "cover_image": {
+        "colors": [
+         "#080807",
+         "#f3dc24"
+        ],
+        "palette": {
+         "neutral": [
+          {
+           "color": "#080807",
+           "percentage": 64.15
+          }
+         ],
+         "vibrant": [
+          {
+           "color": "#f3dc24",
+           "percentage": 7.32
+          }
+         ]
+        }
+       },
+       "calendar": {
+        "access_level": "public",
+        "api_id": "cal-fixture-calendar-calendar",
+        "avatar_url": "https://example.test/avatar.png",
+        "coordinate": null,
+        "cover_image_url": null,
+        "description_short": null,
+        "end_date": null,
+        "event_submission_restriction": "open",
+        "google_measurement_id": null,
+        "instagram_handle": "",
+        "is_blocked": false,
+        "is_verified": false,
+        "launch_status": "launched",
+        "linkedin_handle": "",
+        "location": null,
+        "luma_plan": "free",
+        "luma_plus_active": false,
+        "meta_pixel_id": null,
+        "name": "Fixture Host",
+        "personal_user_api_id": "usr-fixture-host-host",
+        "refund_policy": null,
+        "slug": "fixture-slug",
+        "social_image_url": null,
+        "start_date": null,
+        "stripe_account_id": null,
+        "tax_config": null,
+        "tiktok_handle": "",
+        "tint_color": "#F31A7C",
+        "track_meta_ads_from_luma": false,
+        "twitter_handle": "",
+        "website": "",
+        "youtube_handle": "",
+        "is_personal": true,
+        "personal_user": {
+         "api_id": "usr-fixture-host",
+         "avatar_url": "https://example.test/avatar.png",
+         "bio_short": "",
+         "first_name": "Fixture",
+         "last_name": "Host",
+         "instagram_handle": "",
+         "is_verified": false,
+         "linkedin_handle": "",
+         "name": "Fixture Host",
+         "tiktok_handle": "",
+         "timezone": "Asia/Kolkata",
+         "twitter_handle": "",
+         "username": "fixture-host",
+         "website": "",
+         "youtube_handle": ""
+        },
+        "timezone": null
+       },
+       "start_at": "2026-11-20T15:30:00.000Z",
+       "hosts": [
+        {
+         "api_id": "usr-fixture-host-host",
+         "avatar_url": "https://example.test/avatar.png",
+         "bio_short": "",
+         "first_name": "Fixture",
+         "last_name": "Host",
+         "instagram_handle": "",
+         "is_verified": false,
+         "linkedin_handle": "",
+         "name": "Fixture Host",
+         "tiktok_handle": "",
+         "timezone": "Asia/Kolkata",
+         "twitter_handle": "",
+         "username": "fixture-host",
+         "website": "",
+         "youtube_handle": ""
+        }
+       ],
+       "guest_count": 3,
+       "ticket_count": 3,
+       "ticket_info": {
+        "price": null,
+        "is_free": true,
+        "max_price": null,
+        "is_sold_out": false,
+        "spots_remaining": null,
+        "is_near_capacity": false,
+        "require_approval": false
+       },
+       "registration_availability": "open",
+       "featured_guests": [],
+       "manager_info": null,
+       "guest_info": null,
+       "host_info": null,
+       "waitlist_active": false,
+       "featured_city": {
+        "api_id": "discplace-fixture-city",
+        "name": "New Delhi",
+        "slug": "fixture-slug"
+       },
+       "calendar_api_id": "cal-fixture-calendar-calendar",
+       "submitted_by_user_api_id": null
+      },
+      {
+       "api_id": "calev-fixture-1",
+       "event": {
+        "api_id": "evt-fixture-event-city-1",
+        "calendar_api_id": "cal-fixture-calendar-calendar",
+        "cover_url": "https://example.test/cover.jpg",
+        "end_at": "2026-11-21T04:00:00.000Z",
+        "event_type": "independent",
+        "hide_rsvp": false,
+        "location_type": "offline",
+        "name": "Fixture Event",
+        "one_to_one": true,
+        "recurrence_id": null,
+        "show_guest_list": true,
+        "social_image_url": "https://example.test/cover.jpg",
+        "start_at": "2026-11-21T03:00:00.000Z",
+        "timezone": "Asia/Kolkata",
+        "url": "fixture-event",
+        "user_api_id": "usr-fixture-host-host",
+        "visibility": "public",
+        "virtual_info": {
+         "has_access": false
+        },
+        "geo_address_info": {
+         "city": "Fixture City",
+         "type": "google",
+         "region": "Fixture Region",
+         "address": "Sample address, Fixture City",
+         "country": "India",
+         "place_id": "fixture-place",
+         "localized": {
+          "hi": {
+           "city": "Fixture City",
+           "region": "Fixture Region",
+           "address": "Sample address, Fixture City",
+           "country": "भारत",
+           "city_state": "Fixture City, India",
+           "sublocality": "Sector 98",
+           "full_address": "Sample address, Fixture City",
+           "region_short": "FR",
+           "short_address": "Sample address, Fixture City"
+          },
+          "en-GB": {
+           "city": "Fixture City",
+           "region": "Fixture Region",
+           "address": "Sample address, Fixture City",
+           "country": "India",
+           "city_state": "Fixture City, India",
+           "sublocality": "Sector 98",
+           "full_address": "Sample address, Fixture City",
+           "region_short": "FR",
+           "short_address": "Sample address, Fixture City"
+          }
+         },
+         "city_state": "Fixture City, India",
+         "description": "",
+         "sublocality": "Sector 98",
+         "country_code": "IN",
+         "full_address": "Sample address, Fixture City",
+         "region_short": "FR",
+         "short_address": "Sample address, Fixture City",
+         "place_coordinate": {
+          "latitude": 28.5324297,
+          "longitude": 77.3612574
+         },
+         "apple_maps_place_id": "fixture-place",
+         "mode": "shown"
+        },
+        "geo_address_visibility": "public",
+        "coordinate": {
+         "longitude": 77.3612574,
+         "latitude": 28.5324297
+        },
+        "waitlist_enabled": false,
+        "waitlist_status": "disabled"
+       },
+       "cover_image": {
+        "colors": [
+         "#afcef9",
+         "#e8f3fe"
+        ],
+        "palette": {
+         "neutral": [
+          {
+           "color": "#e8f3fe",
+           "percentage": 5.07
+          }
+         ],
+         "vibrant": [
+          {
+           "color": "#afcef9",
+           "percentage": 20.49
+          }
+         ]
+        }
+       },
+       "calendar": {
+        "access_level": "public",
+        "api_id": "cal-fixture-calendar-calendar",
+        "avatar_url": "https://example.test/avatar.png",
+        "coordinate": null,
+        "cover_image_url": "https://images.lumacdn.com/calendar-cover-images/94/46c8e903-2aae-4eba-bf4a-11702297322b.jpg",
+        "description_short": "Sample calendar.",
+        "end_date": null,
+        "event_submission_restriction": "open",
+        "google_measurement_id": null,
+        "instagram_handle": "",
+        "is_blocked": false,
+        "is_verified": false,
+        "launch_status": "launched",
+        "linkedin_handle": "",
+        "location": null,
+        "luma_plan": "plus",
+        "luma_plus_active": true,
+        "meta_pixel_id": null,
+        "name": "Fixture Host",
+        "personal_user_api_id": "usr-fixture-host-host",
+        "refund_policy": null,
+        "slug": "fixture-slug",
+        "social_image_url": "https://example.test/cover.jpg",
+        "start_date": null,
+        "stripe_account_id": "acct_1QzIsnI6uXK25BeY",
+        "tax_config": null,
+        "tiktok_handle": "",
+        "tint_color": "#06a1e3",
+        "track_meta_ads_from_luma": false,
+        "twitter_handle": "",
+        "website": "",
+        "youtube_handle": "",
+        "is_personal": false,
+        "personal_user": null,
+        "timezone": null
+       },
+       "start_at": "2026-11-21T03:00:00.000Z",
+       "hosts": [
+        {
+         "api_id": "usr-fixture-host-host",
+         "avatar_url": "https://example.test/avatar.png",
+         "bio_short": "",
+         "first_name": "Fixture",
+         "last_name": "Host",
+         "instagram_handle": "",
+         "is_verified": false,
+         "linkedin_handle": "",
+         "name": "Fixture Host",
+         "tiktok_handle": "",
+         "timezone": "Asia/Kolkata",
+         "twitter_handle": "",
+         "username": "fixture-host",
+         "website": "",
+         "youtube_handle": ""
+        },
+        {
+         "api_id": "usr-fixture-host-host",
+         "avatar_url": "https://example.test/avatar.png",
+         "bio_short": "",
+         "first_name": "Fixture",
+         "last_name": "Host",
+         "instagram_handle": "",
+         "is_verified": false,
+         "linkedin_handle": "",
+         "name": "Fixture Host",
+         "tiktok_handle": "",
+         "timezone": "Asia/Kolkata",
+         "twitter_handle": "",
+         "username": "fixture-host",
+         "website": "",
+         "youtube_handle": ""
+        },
+        {
+         "api_id": "usr-fixture-host-host",
+         "avatar_url": "https://example.test/avatar.png",
+         "bio_short": "",
+         "first_name": "Fixture",
+         "last_name": "Host",
+         "instagram_handle": "",
+         "is_verified": false,
+         "linkedin_handle": "",
+         "name": "Fixture Host",
+         "tiktok_handle": "",
+         "timezone": "Asia/Kolkata",
+         "twitter_handle": "",
+         "username": "fixture-host",
+         "website": "",
+         "youtube_handle": ""
+        },
+        {
+         "api_id": "usr-fixture-host-host",
+         "avatar_url": "https://example.test/avatar.png",
+         "bio_short": "",
+         "first_name": "Fixture",
+         "last_name": "Host",
+         "instagram_handle": "",
+         "is_verified": false,
+         "linkedin_handle": "",
+         "name": "Fixture Host",
+         "tiktok_handle": "",
+         "timezone": "Asia/Manila",
+         "twitter_handle": "",
+         "username": "fixture-host",
+         "website": "",
+         "youtube_handle": ""
+        },
+        {
+         "api_id": "usr-fixture-host-host",
+         "avatar_url": "https://example.test/avatar.png",
+         "bio_short": "",
+         "first_name": "Fixture",
+         "last_name": "Host",
+         "instagram_handle": "",
+         "is_verified": false,
+         "linkedin_handle": "",
+         "name": "Fixture Host",
+         "tiktok_handle": "",
+         "timezone": "Asia/Kolkata",
+         "twitter_handle": "",
+         "username": "fixture-host",
+         "website": "",
+         "youtube_handle": ""
+        }
+       ],
+       "guest_count": 3,
+       "ticket_count": 3,
+       "ticket_info": {
+        "price": null,
+        "is_free": true,
+        "max_price": null,
+        "is_sold_out": false,
+        "spots_remaining": null,
+        "is_near_capacity": false,
+        "require_approval": true
+       },
+       "registration_availability": "open",
+       "featured_guests": [],
+       "manager_info": null,
+       "guest_info": null,
+       "host_info": null,
+       "waitlist_active": false,
+       "featured_city": {
+        "api_id": "discplace-fixture-city",
+        "name": "New Delhi",
+        "slug": "fixture-slug"
+       },
+       "calendar_api_id": "cal-fixture-calendar-calendar",
+       "submitted_by_user_api_id": null
+      },
+      {
+       "api_id": "calev-fixture-2",
+       "event": {
+        "api_id": "evt-fixture-event-city-2",
+        "calendar_api_id": "cal-fixture-calendar-calendar",
+        "cover_url": "https://example.test/cover.jpg",
+        "end_at": "2026-11-23T08:30:00.000Z",
+        "event_type": "independent",
+        "hide_rsvp": false,
+        "location_type": "offline",
+        "name": "Fixture Event",
+        "one_to_one": true,
+        "recurrence_id": null,
+        "show_guest_list": true,
+        "social_image_url": "https://example.test/cover.jpg",
+        "start_at": "2026-11-23T05:30:00.000Z",
+        "timezone": "Asia/Kolkata",
+        "url": "fixture-event",
+        "user_api_id": "usr-fixture-host-host",
+        "visibility": "public",
+        "virtual_info": {
+         "has_access": false
+        },
+        "geo_address_info": {
+         "city": "Fixture City",
+         "type": "google",
+         "region": "Fixture Region",
+         "address": "Sample address, Fixture City",
+         "country": "India",
+         "place_id": "fixture-place",
+         "localized": {
+          "hi": {
+           "city": "Fixture City",
+           "region": "Fixture Region",
+           "address": "Sample address, Fixture City",
+           "country": "भारत",
+           "city_state": "Fixture City, India",
+           "sublocality": "Phase II",
+           "full_address": "Sample address, Fixture City",
+           "region_short": "FR",
+           "short_address": "Sample address, Fixture City"
+          }
+         },
+         "city_state": "Fixture City, India",
+         "description": "",
+         "sublocality": "Phase II",
+         "country_code": "IN",
+         "full_address": "Sample address, Fixture City",
+         "region_short": "FR",
+         "short_address": "Sample address, Fixture City",
+         "place_coordinate": {
+          "latitude": 28.504989199999997,
+          "longitude": 77.0879082
+         },
+         "apple_maps_place_id": "fixture-place",
+         "mode": "shown"
+        },
+        "geo_address_visibility": "public",
+        "coordinate": {
+         "longitude": 77.0879082,
+         "latitude": 28.504989199999997
+        },
+        "waitlist_enabled": false,
+        "waitlist_status": "disabled"
+       },
+       "cover_image": {
+        "colors": [
+         "#020201",
+         "#fdfbf9",
+         "#eca76d",
+         "#e23b37"
+        ],
+        "palette": {
+         "neutral": [
+          {
+           "color": "#020201",
+           "percentage": 45.09
+          },
+          {
+           "color": "#fdfbf9",
+           "percentage": 13.3
+          }
+         ],
+         "vibrant": [
+          {
+           "color": "#e23b37",
+           "percentage": 2.15
+          },
+          {
+           "color": "#eca76d",
+           "percentage": 4.02
+          }
+         ]
+        }
+       },
+       "calendar": {
+        "access_level": "public",
+        "api_id": "cal-fixture-calendar-calendar",
+        "avatar_url": "https://example.test/avatar.png",
+        "coordinate": null,
+        "cover_image_url": null,
+        "description_short": null,
+        "end_date": null,
+        "event_submission_restriction": "open",
+        "google_measurement_id": null,
+        "instagram_handle": "",
+        "is_blocked": false,
+        "is_verified": false,
+        "launch_status": "launched",
+        "linkedin_handle": "",
+        "location": null,
+        "luma_plan": "free",
+        "luma_plus_active": false,
+        "meta_pixel_id": null,
+        "name": "Fixture Host",
+        "personal_user_api_id": "usr-fixture-host-host",
+        "refund_policy": null,
+        "slug": "fixture-slug",
+        "social_image_url": null,
+        "start_date": null,
+        "stripe_account_id": null,
+        "tax_config": null,
+        "tiktok_handle": "",
+        "tint_color": "#F31A7C",
+        "track_meta_ads_from_luma": false,
+        "twitter_handle": "",
+        "website": "",
+        "youtube_handle": "",
+        "is_personal": true,
+        "personal_user": {
+         "api_id": "usr-fixture-host",
+         "avatar_url": "https://example.test/avatar.png",
+         "bio_short": "",
+         "first_name": "Fixture",
+         "last_name": "Host",
+         "instagram_handle": "",
+         "is_verified": false,
+         "linkedin_handle": "",
+         "name": "Fixture Host",
+         "tiktok_handle": "",
+         "timezone": "Asia/Kolkata",
+         "twitter_handle": "",
+         "username": "fixture-host",
+         "website": "",
+         "youtube_handle": ""
+        },
+        "timezone": null
+       },
+       "start_at": "2026-11-23T05:30:00.000Z",
+       "hosts": [
+        {
+         "api_id": "usr-fixture-host-host",
+         "avatar_url": "https://example.test/avatar.png",
+         "bio_short": "",
+         "first_name": "Fixture",
+         "last_name": "Host",
+         "instagram_handle": "",
+         "is_verified": false,
+         "linkedin_handle": "",
+         "name": "Fixture Host",
+         "tiktok_handle": "",
+         "timezone": "Asia/Kolkata",
+         "twitter_handle": "",
+         "username": "fixture-host",
+         "website": "",
+         "youtube_handle": ""
+        }
+       ],
+       "guest_count": 3,
+       "ticket_count": 3,
+       "ticket_info": {
+        "price": null,
+        "is_free": true,
+        "max_price": null,
+        "is_sold_out": false,
+        "spots_remaining": 60,
+        "is_near_capacity": false,
+        "require_approval": true
+       },
+       "registration_availability": "open",
+       "featured_guests": [],
+       "manager_info": null,
+       "guest_info": null,
+       "host_info": null,
+       "waitlist_active": false,
+       "featured_city": {
+        "api_id": "discplace-fixture-city",
+        "name": "New Delhi",
+        "slug": "fixture-slug"
+       },
+       "calendar_api_id": "cal-fixture-calendar-calendar",
+       "submitted_by_user_api_id": null
+      }
+     ]
+    }
+   }
+  }
+ },
+ "page": "/[...url]",
+ "query": {
+  "url": [
+   "new-delhi"
+  ]
+ },
+ "buildId": "vwt5_xYuSMXed5uWYQuKV",
+ "isFallback": false,
+ "isExperimentalCompile": false,
+ "dynamicIds": [
+  437205
+ ],
+ "gip": true,
+ "appGip": true,
+ "scriptLoader": []
+}

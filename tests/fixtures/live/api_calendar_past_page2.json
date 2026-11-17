@@ -1,0 +1,396 @@
+{
+ "entries": [
+  {
+   "api_id": "calev-fixture-3",
+   "event": {
+    "api_id": "evt-fixture-event-cal-fixture-calendar-3",
+    "calendar_api_id": "cal-fixture-calendar-calendar",
+    "cover_url": "https://example.test/cover.jpg",
+    "end_at": "2026-01-31T05:30:00.000Z",
+    "event_type": "independent",
+    "hide_rsvp": false,
+    "location_type": "offline",
+    "name": "Fixture Event",
+    "one_to_one": true,
+    "recurrence_id": null,
+    "show_guest_list": true,
+    "social_image_url": "https://example.test/cover.jpg",
+    "start_at": "2026-01-31T03:30:00.000Z",
+    "timezone": "Asia/Calcutta",
+    "url": "fixture-event",
+    "user_api_id": "usr-fixture-host-host",
+    "visibility": "public",
+    "virtual_info": {
+     "has_access": false
+    },
+    "geo_address_info": {
+     "city": "Fixture City",
+     "type": "google",
+     "region": "Fixture Region",
+     "address": "Sample address, Fixture City",
+     "country": "India",
+     "place_id": "fixture-place",
+     "localized": {
+      "hi": {
+       "city": "Fixture City",
+       "region": "Fixture Region",
+       "address": "Sample address, Fixture City",
+       "country": "भारत",
+       "city_state": "Fixture City, India",
+       "sublocality": "Metro Station Krishna Rajendra Market",
+       "full_address": "Sample address, Fixture City",
+       "short_address": "Sample address, Fixture City"
+      }
+     },
+     "city_state": "Fixture City, India",
+     "description": "",
+     "sublocality": "Metro Station Krishna Rajendra Market",
+     "country_code": "IN",
+     "full_address": "Sample address, Fixture City",
+     "short_address": "Sample address, Fixture City",
+     "apple_maps_place_id": "fixture-place",
+     "mode": "shown"
+    },
+    "geo_address_visibility": "public",
+    "coordinate": {
+     "longitude": 77.5744814,
+     "latitude": 12.960487800000001
+    },
+    "waitlist_enabled": true,
+    "waitlist_status": "active"
+   },
+   "cover_image": {
+    "colors": [
+     "#0e0604",
+     "#bc7e51",
+     "#fef1e2",
+     "#c8d0e5"
+    ],
+    "palette": {
+     "neutral": [
+      {
+       "color": "#0e0604",
+       "percentage": 21.09
+      },
+      {
+       "color": "#fef1e2",
+       "percentage": 7.04
+      }
+     ],
+     "vibrant": [
+      {
+       "color": "#bc7e51",
+       "percentage": 15.94
+      },
+      {
+       "color": "#c8d0e5",
+       "percentage": 3.39
+      }
+     ]
+    }
+   },
+   "calendar": {
+    "access_level": "public",
+    "api_id": "cal-fixture-calendar-calendar",
+    "avatar_url": "https://example.test/avatar.png",
+    "coordinate": {
+     "longitude": 77.57750899999999,
+     "latitude": 12.9628669
+    },
+    "cover_image_url": "https://images.lumacdn.com/calendar-cover-images/0z/8bdfc664-ec8b-4feb-89bf-be31a79409fb.jpg",
+    "description_short": "Sample calendar.",
+    "end_date": null,
+    "event_submission_restriction": "open",
+    "google_measurement_id": null,
+    "instagram_handle": "",
+    "is_blocked": false,
+    "is_verified": false,
+    "launch_status": "launched",
+    "linkedin_handle": "",
+    "location": {
+     "city": "Fixture City",
+     "region": "Fixture Region",
+     "country": "India",
+     "place_id": "fixture-place",
+     "timezone": "Asia/Kolkata",
+     "localized": {
+      "hi": {
+       "city": "Fixture City",
+       "region": "Fixture Region",
+       "country": "भारत"
+      }
+     },
+     "country_code": "IN"
+    },
+    "luma_plan": "free",
+    "luma_plus_active": false,
+    "meta_pixel_id": null,
+    "name": "Fixture Host",
+    "personal_user_api_id": "usr-fixture-host-host",
+    "refund_policy": null,
+    "slug": "fixture-slug",
+    "social_image_url": null,
+    "start_date": null,
+    "stripe_account_id": null,
+    "tax_config": null,
+    "tiktok_handle": "",
+    "tint_color": "#110f17",
+    "track_meta_ads_from_luma": false,
+    "twitter_handle": "",
+    "website": "",
+    "youtube_handle": "",
+    "is_personal": false,
+    "personal_user": null,
+    "timezone": "Asia/Kolkata"
+   },
+   "start_at": "2026-01-31T03:30:00.000Z",
+   "hosts": [
+    {
+     "api_id": "usr-fixture-host-host",
+     "avatar_url": "https://example.test/avatar.png",
+     "bio_short": "",
+     "first_name": "Fixture",
+     "last_name": "Host",
+     "instagram_handle": "",
+     "is_verified": false,
+     "linkedin_handle": "",
+     "name": "Fixture Host",
+     "tiktok_handle": "",
+     "timezone": "Asia/Kolkata",
+     "twitter_handle": "",
+     "username": "fixture-host",
+     "website": "",
+     "youtube_handle": ""
+    },
+    {
+     "api_id": "usr-fixture-host-host",
+     "avatar_url": "https://example.test/avatar.png",
+     "bio_short": "",
+     "first_name": "Fixture",
+     "last_name": "Host",
+     "instagram_handle": "",
+     "is_verified": false,
+     "linkedin_handle": "",
+     "name": "Fixture Host",
+     "tiktok_handle": "",
+     "timezone": "Asia/Kolkata",
+     "twitter_handle": "",
+     "username": "fixture-host",
+     "website": "",
+     "youtube_handle": ""
+    }
+   ],
+   "guest_count": 3,
+   "ticket_count": 3,
+   "ticket_info": {
+    "price": null,
+    "is_free": true,
+    "max_price": null,
+    "is_sold_out": true,
+    "spots_remaining": 0,
+    "is_near_capacity": false,
+    "require_approval": true
+   },
+   "registration_availability": "waitlist",
+   "featured_guests": [],
+   "manager_info": null,
+   "guest_info": null,
+   "host_info": null,
+   "waitlist_active": true,
+   "featured_city": null,
+   "calendar_api_id": "cal-fixture-calendar-calendar",
+   "is_manager": true,
+   "platform": "luma",
+   "status": "approved",
+   "submitted_by_user_api_id": "usr-fixture-host-host",
+   "tags": []
+  },
+  {
+   "api_id": "calev-fixture-4",
+   "event": {
+    "api_id": "evt-fixture-event-cal-fixture-calendar-4",
+    "calendar_api_id": "cal-fixture-calendar-calendar",
+    "cover_url": "https://example.test/cover.jpg",
+    "end_at": "2025-12-07T07:30:00.000Z",
+    "event_type": "independent",
+    "hide_rsvp": false,
+    "location_type": "offline",
+    "name": "Fixture Event",
+    "one_to_one": true,
+    "recurrence_id": null,
+    "show_guest_list": true,
+    "social_image_url": "https://example.test/cover.jpg",
+    "start_at": "2025-12-07T03:30:00.000Z",
+    "timezone": "Asia/Calcutta",
+    "url": "fixture-event",
+    "user_api_id": "usr-fixture-host-host",
+    "visibility": "public",
+    "virtual_info": {
+     "has_access": false
+    },
+    "geo_address_info": {
+     "city": "Fixture City",
+     "type": "google",
+     "region": "Fixture Region",
+     "address": "Sample address, Fixture City",
+     "country": "India",
+     "place_id": "fixture-place",
+     "city_state": "Fixture City, India",
+     "description": "",
+     "country_code": "IN",
+     "full_address": "Sample address, Fixture City",
+     "mode": "shown"
+    },
+    "geo_address_visibility": "public",
+    "coordinate": {
+     "longitude": 77.5718259,
+     "latitude": 13.0085602
+    },
+    "waitlist_enabled": true,
+    "waitlist_status": "enabled"
+   },
+   "cover_image": {
+    "colors": [
+     "#cdd9e4",
+     "#9c7e5f",
+     "#2e2c30"
+    ],
+    "palette": {
+     "neutral": [
+      {
+       "color": "#514e49",
+       "percentage": 4.64
+      },
+      {
+       "color": "#989b9c",
+       "percentage": 1.12
+      }
+     ],
+     "vibrant": [
+      {
+       "color": "#ad8367",
+       "percentage": 3.91
+      }
+     ]
+    }
+   },
+   "calendar": {
+    "access_level": "public",
+    "api_id": "cal-fixture-calendar-calendar",
+    "avatar_url": "https://example.test/avatar.png",
+    "coordinate": {
+     "longitude": 77.57750899999999,
+     "latitude": 12.9628669
+    },
+    "cover_image_url": "https://images.lumacdn.com/calendar-cover-images/0z/8bdfc664-ec8b-4feb-89bf-be31a79409fb.jpg",
+    "description_short": "Sample calendar.",
+    "end_date": null,
+    "event_submission_restriction": "open",
+    "google_measurement_id": null,
+    "instagram_handle": "",
+    "is_blocked": false,
+    "is_verified": false,
+    "launch_status": "launched",
+    "linkedin_handle": "",
+    "location": {
+     "city": "Fixture City",
+     "region": "Fixture Region",
+     "country": "India",
+     "place_id": "fixture-place",
+     "timezone": "Asia/Kolkata",
+     "localized": {
+      "hi": {
+       "city": "Fixture City",
+       "region": "Fixture Region",
+       "country": "भारत"
+      }
+     },
+     "country_code": "IN"
+    },
+    "luma_plan": "free",
+    "luma_plus_active": false,
+    "meta_pixel_id": null,
+    "name": "Fixture Host",
+    "personal_user_api_id": "usr-fixture-host-host",
+    "refund_policy": null,
+    "slug": "fixture-slug",
+    "social_image_url": null,
+    "start_date": null,
+    "stripe_account_id": null,
+    "tax_config": null,
+    "tiktok_handle": "",
+    "tint_color": "#110f17",
+    "track_meta_ads_from_luma": false,
+    "twitter_handle": "",
+    "website": "",
+    "youtube_handle": "",
+    "is_personal": false,
+    "personal_user": null,
+    "timezone": "Asia/Kolkata"
+   },
+   "start_at": "2025-12-07T03:30:00.000Z",
+   "hosts": [
+    {
+     "api_id": "usr-fixture-host-host",
+     "avatar_url": "https://example.test/avatar.png",
+     "bio_short": "",
+     "first_name": "Fixture",
+     "last_name": "Host",
+     "instagram_handle": "",
+     "is_verified": false,
+     "linkedin_handle": "",
+     "name": "Fixture Host",
+     "tiktok_handle": "",
+     "timezone": "Asia/Kolkata",
+     "twitter_handle": "",
+     "username": "fixture-host",
+     "website": "",
+     "youtube_handle": ""
+    },
+    {
+     "api_id": "usr-fixture-host-host",
+     "avatar_url": "https://example.test/avatar.png",
+     "bio_short": "",
+     "first_name": "Fixture",
+     "last_name": "Host",
+     "instagram_handle": "",
+     "is_verified": false,
+     "linkedin_handle": "",
+     "name": "Fixture Host",
+     "tiktok_handle": "",
+     "timezone": "Asia/Kolkata",
+     "twitter_handle": "",
+     "username": "fixture-host",
+     "website": "",
+     "youtube_handle": ""
+    }
+   ],
+   "guest_count": 3,
+   "ticket_count": 3,
+   "ticket_info": {
+    "price": null,
+    "is_free": true,
+    "max_price": null,
+    "is_sold_out": false,
+    "spots_remaining": 4,
+    "is_near_capacity": true,
+    "require_approval": true
+   },
+   "registration_availability": "open",
+   "featured_guests": [],
+   "manager_info": null,
+   "guest_info": null,
+   "host_info": null,
+   "waitlist_active": false,
+   "featured_city": null,
+   "calendar_api_id": "cal-fixture-calendar-calendar",
+   "is_manager": true,
+   "platform": "luma",
+   "status": "approved",
+   "submitted_by_user_api_id": "usr-fixture-host-host",
+   "tags": []
+  }
+ ],
+ "has_more": false,
+ "next_cursor": null
+}
