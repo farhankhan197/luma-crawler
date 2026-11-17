@@ -356,7 +356,6 @@ def check_dead_run_processes(*, now=None, timeout_seconds: int = 110) -> list[in
             run.active_slot = None
             run.finished_at = now
             _append_event(run, "Run failed because its process stopped responding.")
-            run.refresh_from_db()
             run.save(update_fields=["status", "active_slot", "finished_at", "events", "heartbeat_at"])
             if not CrawlRun.objects.filter(active_slot=1).exists():
                 control = _control()

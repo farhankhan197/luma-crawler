@@ -115,6 +115,27 @@ class BlockDetectorMiddleware:
         raise IgnoreRequest(f"Request blocked: {reason}")
 
 
+class GlobalRateLimitMiddleware:
+    """Apply the shared server-side ceiling to direct and proxied requests."""
+
+    def process_request(self, request, spider):
+        from crawler.throttle import wait_for_request_slot
+
+        wait_for_request_slot()
+
+    def process_response(self, request, response, spider):
+        proxy_pk = request.meta.get("_proxy_pk")
+        if proxy_pk:
+            ProxyMiddleware(True)._on_success(proxy_pk)
+        return response
+
+    def process_exception(self, request, exception, spider):
+        proxy_pk = request.meta.get("_proxy_pk")
+        if proxy_pk:
+            ProxyMiddleware(True)._on_failure(proxy_pk)
+        return None
+
+
 class ProxyMiddleware:
     """
     Weighted-random proxy selection from the Proxy model.
@@ -157,26 +178,6 @@ class ProxyMiddleware:
         logger.debug("ProxyMiddleware: using proxy %s for %s", proxy, request.url)
         return None
 
-
-class GlobalRateLimitMiddleware:
-    """Apply the same server-side request ceiling whether proxy use is enabled or not."""
-
-    def process_request(self, request, spider):
-        from crawler.throttle import wait_for_request_slot
-
-        wait_for_request_slot()
-
-    def process_response(self, request, response, spider):
-        proxy_pk = request.meta.get("_proxy_pk")
-        if proxy_pk:
-            ProxyMiddleware()._on_success(proxy_pk)
-        return response
-
-    def process_exception(self, request, exception, spider):
-        proxy_pk = request.meta.get("_proxy_pk")
-        if proxy_pk:
-            ProxyMiddleware()._on_failure(proxy_pk)
-        return None
 
     @staticmethod
     def _pick_proxy():

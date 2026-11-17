@@ -18,6 +18,31 @@ def test_submitted_event_is_canonical_manual_and_top_priority():
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize(("declared_type", "url", "target_kind"), [
+    (UrlSubmission.TYPE_EVENT, "https://luma.com/event-slug", CrawlTarget.KIND_EVENT),
+    (UrlSubmission.TYPE_CALENDAR, "https://luma.com/calendar/slug", CrawlTarget.KIND_HOST_CALENDAR),
+    (UrlSubmission.TYPE_USER_PROFILE, "https://luma.com/user/alice", CrawlTarget.KIND_HOST_PROFILE),
+    (UrlSubmission.TYPE_CITY, "https://luma.com/city/delhi", CrawlTarget.KIND_CITY),
+    (UrlSubmission.TYPE_CATEGORY, "https://luma.com/discover/city/technology", CrawlTarget.KIND_CATEGORY),
+])
+def test_each_declared_type_creates_the_matching_frontier_kind(declared_type, url, target_kind):
+    user = User.objects.create_user(username=f"submit-{declared_type}")
+    result = submit_url(actor=user, declared_type=declared_type, url=url)
+    assert result.status == UrlSubmission.STATUS_QUEUED
+    assert result.target.kind == target_kind
+
+
+@pytest.mark.django_db
+def test_mismatch_records_type_mismatch_without_frontier_write():
+    user = User.objects.create_user(username="mismatch-no-write")
+    result = submit_url(actor=user, declared_type=UrlSubmission.TYPE_EVENT,
+                        url="https://luma.com/user/alice")
+    assert result.status == UrlSubmission.STATUS_TYPE_MISMATCH
+    assert result.target is None
+    assert not CrawlTarget.objects.exists()
+
+
+@pytest.mark.django_db
 def test_mismatched_user_route_does_not_create_target():
     user = User.objects.create_user(username="mismatch")
     submission = submit_url(actor=user, declared_type=UrlSubmission.TYPE_EVENT,

@@ -5,6 +5,11 @@ from django.db import transaction
 from django.utils import timezone
 
 
+def reserve_slot(next_allowed_at, now, interval_seconds):
+    slot = max(now, next_allowed_at)
+    return slot, slot + timezone.timedelta(seconds=interval_seconds)
+
+
 def wait_for_request_slot():
     from lumacrawl.models import RequestRateState
     from django.core.cache import cache
@@ -14,8 +19,7 @@ def wait_for_request_slot():
     with transaction.atomic():
         state, _ = RequestRateState.objects.select_for_update().get_or_create(key="global")
         now = timezone.now()
-        slot = max(now, state.next_allowed_at)
-        state.next_allowed_at = slot + timezone.timedelta(seconds=interval)
+        slot, state.next_allowed_at = reserve_slot(state.next_allowed_at, now, interval)
         state.save(update_fields=["next_allowed_at"])
     delay = max(0.0, (slot - timezone.now()).total_seconds())
     if delay:

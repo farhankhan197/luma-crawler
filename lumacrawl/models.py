@@ -584,7 +584,6 @@ class UrlSubmission(models.Model):
     TYPE_USER_PROFILE = "user_profile"
     TYPE_CITY = "city"
     TYPE_CATEGORY = "category"
-    STATUS_MISMATCH = "type_mismatch"
     TYPE_CHOICES = [
         (TYPE_EVENT, "Event"), (TYPE_CALENDAR, "Calendar"),
         (TYPE_USER_PROFILE, "User profile"), (TYPE_CITY, "City"),
