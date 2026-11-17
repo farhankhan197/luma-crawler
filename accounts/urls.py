@@ -4,6 +4,7 @@ from accounts import views
 from accounts import scraper_views
 from accounts import scraper_control_views
 from accounts import scraper_proxy_views
+from accounts import data_views
 
 app_name = "accounts"
 
@@ -30,4 +31,9 @@ urlpatterns = [
     path("scraper/submit/", scraper_control_views.submit_urls, name="submit_urls"),
     path("scraper/queue/", scraper_control_views.queue, name="queue"),
     path("scraper/proxies/", scraper_proxy_views.proxies, name="proxies"),
+    path("events/", data_views.events, name="events"),
+    path("events/<int:event_id>/", data_views.event_detail, name="event_detail"),
+    path("hosts/", data_views.hosts, name="hosts"),
+    path("hosts/<int:host_id>/", data_views.host_detail, name="host_detail"),
+    path("hosts/<int:host_id>/resweep/", data_views.resweep_host, name="resweep_host"),
 ]

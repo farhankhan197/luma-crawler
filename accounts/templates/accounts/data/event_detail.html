@@ -1,0 +1,64 @@
+{% extends "accounts/base.html" %}
+{% block title %}{{ event.name|default:"Event" }}{% endblock %}
+{% block breadcrumb %}<a href="{% url 'accounts:events' %}">Events</a> / {{ event.name|default:event.luma_id }}{% endblock %}
+{% block content %}
+<h1>{{ event.name|default:"(unnamed event)" }}</h1>
+<p>
+  <a href="{{ event.url }}" rel="noreferrer noopener" target="_blank">{{ event.url }}</a>
+  &middot; {{ event.get_discovered_via_display|default:"route unknown" }}
+  &middot; {% if event.is_partial %}Partial record{% else %}Complete record{% endif %}
+</p>
+
+<div class="card">
+  <h2>Details</h2>
+  <table>
+    <tr><th>Luma ID</th><td>{{ event.luma_id }}</td></tr>
+    <tr><th>Starts</th><td>{{ event.start_at|default:"-" }}</td></tr>
+    <tr><th>Ends</th><td>{{ event.end_at|default:"-" }}</td></tr>
+    <tr><th>Timezone</th><td>{{ event.timezone|default:"-" }}</td></tr>
+    <tr><th>Location</th><td>{{ event.venue_name|default:"-" }} {{ event.address|default:"" }}</td></tr>
+    <tr><th>City</th><td>{{ event.city|default:"-" }}, {{ event.region|default:"" }} {{ event.country|default:"" }}</td></tr>
+    <tr><th>Coordinates</th><td>{% if event.lat and event.lng %}{{ event.lat }}, {{ event.lng }}{% else %}Missing{% endif %}</td></tr>
+    <tr><th>Price</th><td>{% if event.is_free is None %}-{% elif event.is_free %}Free{% else %}{{ event.price_min|default:"?" }}–{{ event.price_max|default:"?" }} {{ event.currency }}{% endif %}</td></tr>
+    <tr><th>Capacity</th><td>{{ event.capacity|default:"-" }}</td></tr>
+    <tr><th>Calendar</th><td>{% if event.calendar %}<a href="{% url 'accounts:host_detail' event.calendar.pk %}">{{ event.calendar.name|default:event.calendar.luma_id }}</a>{% else %}-{% endif %}</td></tr>
+    <tr><th>Description status</th><td>{{ event.get_description_status_display }}</td></tr>
+  </table>
+  {% if event.description %}<h3>Description</h3><p>{{ event.description|linebreaksbr }}</p>{% endif %}
+</div>
+
+<div class="card">
+  <h2>Hosts</h2>
+  <table>
+    <thead><tr><th>Host</th><th>Role</th></tr></thead>
+    <tbody>
+      {% for link in host_links %}
+      <tr>
+        <td><a href="{% url 'accounts:host_detail' link.host.pk %}">{{ link.host.name|default:link.host.slug|default:link.host.luma_id }}</a></td>
+        <td>{{ link.get_role_display }}</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="2">No host links recorded.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if can_see_raw %}
+<div class="card">
+  <h2>Change history</h2>
+  <table>
+    <thead><tr><th>Captured</th><th>Hash</th></tr></thead>
+    <tbody>
+      {% for snapshot in snapshots %}
+      <tr><td>{{ snapshot.captured_at }}</td><td>{{ snapshot.content_hash|slice:":12" }}</td></tr>
+      {% empty %}
+      <tr><td colspan="2">No snapshots yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <h2>Raw data</h2>
+  <pre style="white-space: pre-wrap; overflow-wrap: anywhere;">{{ raw_json }}</pre>
+</div>
+{% endif %}
+{% endblock %}

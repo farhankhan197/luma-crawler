@@ -1,0 +1,62 @@
+{% extends "accounts/base.html" %}
+{% block title %}Hosts{% endblock %}
+{% block breadcrumb %}Hosts{% endblock %}
+{% block content %}
+<h1>Hosts</h1>
+<p>{{ total }} host{{ total|pluralize }} match.</p>
+
+<form method="get" class="card" aria-label="Host filters">
+  <label for="host-q">Search</label>
+  <input id="host-q" name="q" value="{{ filters.q }}" placeholder="Name, slug or Luma ID">
+
+  <label for="kind">Kind</label>
+  <select id="kind" name="kind">
+    <option value="">Any</option>
+    <option value="user" {% if filters.kind == "user" %}selected{% endif %}>User</option>
+    <option value="calendar" {% if filters.kind == "calendar" %}selected{% endif %}>Calendar</option>
+  </select>
+
+  <label for="sweep">Sweep completeness</label>
+  <select id="sweep" name="sweep">
+    <option value="">Any</option>
+    <option value="complete" {% if filters.sweep == "complete" %}selected{% endif %}>Complete</option>
+    <option value="incomplete" {% if filters.sweep == "incomplete" %}selected{% endif %}>Incomplete</option>
+  </select>
+
+  <label for="opted-out">Opted out</label>
+  <select id="opted-out" name="opted_out">
+    <option value="">Any</option>
+    <option value="yes" {% if filters.opted_out == "yes" %}selected{% endif %}>Yes</option>
+    <option value="no" {% if filters.opted_out == "no" %}selected{% endif %}>No</option>
+  </select>
+
+  <button type="submit">Apply filters</button>
+</form>
+
+<table>
+  <thead>
+    <tr><th>Host</th><th>Kind</th><th>Events</th><th>Past sweep</th><th>Opted out</th></tr>
+  </thead>
+  <tbody>
+    {% for host in page %}
+    <tr>
+      <td><a href="{% url 'accounts:host_detail' host.pk %}">{{ host.name|default:host.slug|default:host.luma_id }}</a></td>
+      <td>{{ host.get_kind_display }}</td>
+      <td>{{ host.event_hosted_count|default:"-" }}</td>
+      <td>{% if host.past_events_complete %}Complete{% else %}Incomplete{% endif %}</td>
+      <td>{% if host.opted_out %}Yes{% else %}No{% endif %}</td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="5">No hosts match these filters.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+{% if page.has_other_pages %}
+<p>
+  {% if page.has_previous %}<a href="?{{ filters.urlencode }}&page={{ page.previous_page_number }}">Previous</a>{% endif %}
+  Page {{ page.number }} of {{ page.paginator.num_pages }}
+  {% if page.has_next %}<a href="?{{ filters.urlencode }}&page={{ page.next_page_number }}">Next</a>{% endif %}
+</p>
+{% endif %}
+{% endblock %}

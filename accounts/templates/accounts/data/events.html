@@ -1,0 +1,95 @@
+{% extends "accounts/base.html" %}
+{% block title %}Events{% endblock %}
+{% block breadcrumb %}Events{% endblock %}
+{% block content %}
+<h1>Events</h1>
+<p>{{ total }} event{{ total|pluralize }} match.</p>
+
+<form method="get" class="card" aria-label="Event filters">
+  <label for="event-q">Search</label>
+  <input id="event-q" name="q" value="{{ filters.q }}" placeholder="Name, description, city or slug">
+
+  <label for="date-from">From</label>
+  <input id="date-from" type="date" name="date_from" value="{{ filters.date_from }}">
+
+  <label for="date-to">To</label>
+  <input id="date-to" type="date" name="date_to" value="{{ filters.date_to }}">
+
+  <label for="city">City</label>
+  <input id="city" name="city" value="{{ filters.city }}">
+
+  <label for="category">Category</label>
+  <input id="category" name="category" value="{{ filters.category }}">
+
+  <label for="host">Host id</label>
+  <input id="host" name="host" value="{{ filters.host }}">
+
+  <label for="price">Price</label>
+  <select id="price" name="price">
+    <option value="">Any</option>
+    <option value="free" {% if filters.price == "free" %}selected{% endif %}>Free</option>
+    <option value="paid" {% if filters.price == "paid" %}selected{% endif %}>Paid</option>
+  </select>
+
+  <label for="via">Found via</label>
+  <select id="via" name="via">
+    <option value="">Any route</option>
+    <option value="calendar" {% if filters.via == "calendar" %}selected{% endif %}>Host calendar</option>
+    <option value="profile" {% if filters.via == "profile" %}selected{% endif %}>Host profile</option>
+    <option value="discover" {% if filters.via == "discover" %}selected{% endif %}>Discover</option>
+    <option value="manual" {% if filters.via == "manual" %}selected{% endif %}>Manual</option>
+  </select>
+
+  <label for="columns">Columns</label>
+  <select id="columns" name="columns" multiple size="{{ all_columns|length }}">
+    {% for key, label in all_columns %}
+      <option value="{{ key }}" {% if key in selected %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+
+  <button type="submit">Apply filters</button>
+  <a href="{% url 'accounts:events' %}?{{ export_query }}{% if export_query %}&{% endif %}export=csv">Export CSV</a>
+  <a href="{% url 'accounts:events' %}?{{ export_query }}{% if export_query %}&{% endif %}export=xlsx">Export Excel</a>
+</form>
+
+<table>
+  <thead>
+    <tr>{% for key, label in columns %}<th>{{ label }}</th>{% endfor %}</tr>
+  </thead>
+  <tbody>
+    {% for event in page %}
+    <tr>
+      {% for key, label in columns %}
+        {% if key == "name" %}
+          <td><a href="{% url 'accounts:event_detail' event.pk %}">{{ event.name|default:"(unnamed)" }}</a></td>
+        {% elif key == "start_at" %}
+          <td>{{ event.start_at|date:"Y-m-d H:i"|default:"-" }}</td>
+        {% elif key == "city" %}
+          <td>{{ event.city|default:"-" }}</td>
+        {% elif key == "country" %}
+          <td>{{ event.country|default:"-" }}</td>
+        {% elif key == "hosts" %}
+          <td>{% for link in event.event_hosts.all %}{{ link.host.name|default:link.host.slug }}{% if not forloop.last %}, {% endif %}{% empty %}-{% endfor %}</td>
+        {% elif key == "is_free" %}
+          <td>{% if event.is_free is None %}-{% elif event.is_free %}Free{% else %}Paid{% endif %}</td>
+        {% elif key == "discovered_via" %}
+          <td>{{ event.get_discovered_via_display|default:"-" }}</td>
+        {% elif key == "is_partial" %}
+          <td>{% if event.is_partial %}Partial{% else %}Complete{% endif %}</td>
+        {% endif %}
+      {% endfor %}
+    </tr>
+    {% empty %}
+    <tr><td colspan="{{ columns|length }}">No events match these filters.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+{% if page.has_other_pages %}
+<p>
+  {% if page.has_previous %}<a href="?{{ export_query }}{% if export_query %}&{% endif %}page={{ page.previous_page_number }}">Previous</a>{% endif %}
+  Page {{ page.number }} of {{ page.paginator.num_pages }}
+  {% if page.has_next %}<a href="?{{ export_query }}{% if export_query %}&{% endif %}page={{ page.next_page_number }}">Next</a>{% endif %}
+</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,59 @@
+{% extends "accounts/base.html" %}
+{% block title %}{{ host.name|default:"Host" }}{% endblock %}
+{% block breadcrumb %}<a href="{% url 'accounts:hosts' %}">Hosts</a> / {{ host.name|default:host.luma_id }}{% endblock %}
+{% block content %}
+<h1>{{ host.name|default:"(unnamed host)" }}</h1>
+<p>
+  {{ host.get_kind_display }} &middot; {{ host.luma_id }}
+  {% if host.opted_out %}<strong>Opted out</strong>{% endif %}
+</p>
+
+<div class="card">
+  <h2>Sweep status</h2>
+  <table>
+    <tr><th>Profile swept</th><td>{{ host.profile_swept_at|default:"Never" }}</td></tr>
+    <tr><th>Calendar swept</th><td>{{ host.calendar_swept_at|default:"Never" }}</td></tr>
+    <tr><th>Past events complete</th><td>{% if host.past_events_complete %}Yes{% else %}No{% endif %}</td></tr>
+    <tr><th>Personal calendar</th><td>{% if host.personal_calendar %}<a href="{% url 'accounts:host_detail' host.personal_calendar.pk %}">{{ host.personal_calendar.name|default:host.personal_calendar.luma_id }}</a>{% else %}-{% endif %}</td></tr>
+  </table>
+  {% if can_resweep and not host.opted_out and not host.excluded %}
+  <form method="post" action="{% url 'accounts:resweep_host' host.pk %}">
+    {% csrf_token %}
+    <button type="submit">Re-sweep this host</button>
+  </form>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Profile</h2>
+  <table>
+    <tr><th>Slug</th><td>{{ host.slug|default:"-" }}</td></tr>
+    <tr><th>Bio</th><td>{{ host.bio|default:"-" }}</td></tr>
+    <tr><th>Website</th><td>{{ host.website|default:"-" }}</td></tr>
+    <tr><th>Timezone</th><td>{{ host.timezone|default:"-" }}</td></tr>
+    <tr><th>Joined</th><td>{{ host.joined_at|default:"-" }}</td></tr>
+    <tr><th>Hosted count</th><td>{{ host.event_hosted_count|default:"-" }}</td></tr>
+    <tr><th>Opted out at</th><td>{{ host.opted_out_at|default:"-" }}</td></tr>
+    <tr><th>Opt-out reason</th><td>{{ host.opt_out_reason|default:"-" }}</td></tr>
+  </table>
+</div>
+
+<div class="card">
+  <h2>Upcoming events</h2>
+  <ul>
+    {% for event in upcoming %}
+    <li><a href="{% url 'accounts:event_detail' event.pk %}">{{ event.name }}</a> — {{ event.start_at|date:"Y-m-d H:i" }}</li>
+    {% empty %}
+    <li>None recorded.</li>
+    {% endfor %}
+  </ul>
+  <h2>Past events</h2>
+  <ul>
+    {% for event in past %}
+    <li><a href="{% url 'accounts:event_detail' event.pk %}">{{ event.name }}</a> — {{ event.start_at|date:"Y-m-d H:i"|default:"date unknown" }}</li>
+    {% empty %}
+    <li>None recorded.</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endblock %}

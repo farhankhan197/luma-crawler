@@ -15,6 +15,7 @@ twisted>=23.0
 python-dateutil>=2.9
 pytz>=2024.1
 requests>=2.31
+openpyxl>=3.1,<4
 
 # Testing
 pytest>=8.0

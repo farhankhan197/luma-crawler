@@ -46,6 +46,8 @@
     <nav aria-label="Main navigation">
       <p class="nav-group">Workspace</p>
       <a href="{% url 'accounts:home' %}">Home</a>
+      {% if can_browse_events_hosts %}<a href="{% url 'accounts:events' %}">Events</a>{% endif %}
+      {% if can_browse_events_hosts %}<a href="{% url 'accounts:hosts' %}">Hosts</a>{% endif %}
       {% if can_view_scraper %}<a href="{% url 'accounts:runs' %}">Scraper runs</a>{% endif %}
       {% if can_manage_schedules %}<a href="{% url 'accounts:schedules' %}">Schedules</a>{% endif %}
       {% if can_manage_crawl_scope %}<a href="{% url 'accounts:crawl_scope' %}">Crawl scope</a>{% endif %}
