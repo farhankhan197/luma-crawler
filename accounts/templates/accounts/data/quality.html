@@ -1,0 +1,81 @@
+{% extends "accounts/base.html" %}
+{% block title %}Data quality{% endblock %}
+{% block breadcrumb %}Data quality{% endblock %}
+{% block content %}
+<h1>Data quality</h1>
+<p>Each fix button runs the command that addresses the problem. Nothing is fetched while this page loads.</p>
+
+<table>
+  <thead>
+    <tr><th>Problem</th><th>Count</th><th>Fix</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Events with no description</td>
+      <td>{{ problems.descriptions }}</td>
+      <td>
+        {% if can_fix %}
+        <form method="post" action="{% url 'accounts:quality_fix' 'descriptions' %}">
+          {% csrf_token %}
+          <button type="submit">Retry blank descriptions</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+    <tr>
+      <td>
+        Malformed or duplicate targets
+        <div class="muted">
+          {{ problems.targets.malformed }} malformed,
+          {{ problems.targets.duplicate_groups }} duplicate groups
+          ({{ problems.targets.duplicate_rows }} extra rows)
+        </div>
+      </td>
+      <td>{{ problems.targets.malformed|add:problems.targets.duplicate_rows }}</td>
+      <td>
+        {% if can_fix %}
+        <form method="post" action="{% url 'accounts:quality_fix' 'targets' %}">
+          {% csrf_token %}
+          <button type="submit">Clean targets</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+    <tr>
+      <td>Hosts never swept or incomplete</td>
+      <td>{{ problems.sweeps }}</td>
+      <td>
+        {% if can_fix %}
+        <form method="post" action="{% url 'accounts:quality_fix' 'sweeps' %}">
+          {% csrf_token %}
+          <button type="submit">Enqueue host sweeps</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+    <tr>
+      <td>Events missing coordinates</td>
+      <td>{{ problems.coordinates }}</td>
+      <td>
+        {% if can_fix %}
+        <form method="post" action="{% url 'accounts:quality_fix' 'coordinates' %}">
+          {% csrf_token %}
+          <button type="submit">Geocode events</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+  </tbody>
+</table>
+
+{% if problems.targets.examples %}
+<div class="card">
+  <h2>Malformed target examples</h2>
+  <ul>
+    {% for example in problems.targets.examples %}
+    <li><code>{{ example.url }}</code> &rarr; <code>{{ example.canonical }}</code></li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+{% endblock %}

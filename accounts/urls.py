@@ -5,6 +5,7 @@ from accounts import scraper_views
 from accounts import scraper_control_views
 from accounts import scraper_proxy_views
 from accounts import data_views
+from accounts import quality_views
 
 app_name = "accounts"
 
@@ -36,4 +37,6 @@ urlpatterns = [
     path("hosts/", data_views.hosts, name="hosts"),
     path("hosts/<int:host_id>/", data_views.host_detail, name="host_detail"),
     path("hosts/<int:host_id>/resweep/", data_views.resweep_host, name="resweep_host"),
+    path("scraper/quality/", quality_views.quality, name="quality"),
+    path("scraper/quality/<str:action>/run/", quality_views.run_fix, name="quality_fix"),
 ]

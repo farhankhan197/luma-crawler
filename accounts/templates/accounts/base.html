@@ -53,6 +53,7 @@
       {% if can_manage_crawl_scope %}<a href="{% url 'accounts:crawl_scope' %}">Crawl scope</a>{% endif %}
       {% if can_submit_missed_urls %}<a href="{% url 'accounts:submit_urls' %}">Submit URLs</a>{% endif %}
       {% if can_manage_queue %}<a href="{% url 'accounts:queue' %}">Queue</a>{% endif %}
+      {% if can_view_scraper %}<a href="{% url 'accounts:quality' %}">Data quality</a>{% endif %}
       {% if can_manage_request_rate %}<a href="{% url 'accounts:request_rate' %}">Request rate</a>{% endif %}
       {% if can_manage_proxies %}<a href="{% url 'accounts:proxies' %}">Proxies</a>{% endif %}
       {% if is_platform_admin or can_view_audit_log %}
