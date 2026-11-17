@@ -1,6 +1,6 @@
 # Spec 004 status
 
-Status: implemented and verified 2026-11-17; owner acceptance pending.
+Status: accepted by the owner on 2026-11-17; all tasks implemented and verified (2026-11-17).
 
 ## TASK-004-01
 

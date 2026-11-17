@@ -41,6 +41,9 @@
 
 ## Pending decisions
 
-- Owner acceptance of Spec 004 is still to be recorded.
 - The first real host sweep is started by the owner from the UI; this work did
   not start a crawl.
+
+## Owner acceptance
+
+Accepted on 2026-11-17 after review. Spec 004 is on `main`; no merge was needed.
