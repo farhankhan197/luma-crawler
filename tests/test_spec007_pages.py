@@ -58,7 +58,6 @@ def test_backups_page_and_download(admin_client, tmp_path, monkeypatch):
     backup_file = tmp_path / "luma_backup_20261118T100000Z.sqlite3"
     backup_file.write_text("sqlite format 3 mock content")
 
-    monkeypatch.setattr("django.conf.settings.BACKUP_DIRECTORY", str(tmp_path))
     monkeypatch.setattr("lumacrawl.backups.DEFAULT_BACKUP_DIR", str(tmp_path))
 
     resp = admin_client.get("/system/backups/")
@@ -70,3 +69,4 @@ def test_backups_page_and_download(admin_client, tmp_path, monkeypatch):
     dl_resp = admin_client.get(f"/system/backups/{backup_file.name}/download/")
     assert dl_resp.status_code == 200
     assert dl_resp.getvalue() == b"sqlite format 3 mock content"
+

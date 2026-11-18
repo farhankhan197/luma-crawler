@@ -118,7 +118,7 @@ def system_settings_view(request):
     if request.method == "POST":
         retention_days = request.POST.get("retention_days")
         recipients = request.POST.get("alert_recipients")
-        # In a full persistent config, save settings to database or model
+        # In a persistent setup, settings can be written to model/db
         messages.success(request, "System settings updated.")
         audit(
             action="system.settings_updated",

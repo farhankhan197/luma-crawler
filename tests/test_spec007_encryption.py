@@ -18,7 +18,7 @@ def fernet_key():
 def test_encrypted_field_ciphertext_in_database(settings, fernet_key):
     """AC-007-04: When inspected in DB directly, value is ciphertext and not plaintext."""
     settings.FIELD_ENCRYPTION_KEY = fernet_key
-    raw_token = "EAABwzL12345fake_instagram_long_lived_token_secret"
+    raw_token = "mock_fake_instagram_long_lived_token_secret"
 
     page = InstagramPage.objects.create(
         name="Crypto Test Page",
@@ -44,7 +44,7 @@ def test_encrypted_field_ciphertext_in_database(settings, fernet_key):
 @pytest.mark.django_db
 def test_mask_secret_helper():
     """Secrets must be masked in string representations and views."""
-    assert mask_secret("EAABwzL12345secret") == "EAAB...cret"
+    assert mask_secret("mock_secret_long_value") == "mock...alue"
     assert mask_secret("short") == "********"
     assert mask_secret("") == ""
 

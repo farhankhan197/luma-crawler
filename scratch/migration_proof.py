@@ -7,11 +7,13 @@ sys.path.insert(0, os.path.abspath("."))
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 
 import django
+
 django.setup()
 
-from django.core.management import call_command
 from django.conf import settings
+from django.core.management import call_command
 from django.db import connections
+
 
 def get_counts(db_path):
     con = sqlite3.connect(db_path)

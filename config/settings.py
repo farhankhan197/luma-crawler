@@ -148,25 +148,6 @@ ALLOW_LIVE_MODE = env.bool("ALLOW_LIVE_MODE", default=False)
 
 # Spec 007 — Operations and hardening
 FIELD_ENCRYPTION_KEY = env("FIELD_ENCRYPTION_KEY", default="")
-STATIC_ROOT = BASE_DIR / "staticfiles"
-BACKUP_DIRECTORY = env("BACKUP_DIRECTORY", default=str(BASE_DIR / "backups"))
-ALERT_EMAIL_RECIPIENTS = env.list("ALERT_EMAIL_RECIPIENTS", default=["admin@example.com"])
-ALERT_WEBHOOK_URL = env("ALERT_WEBHOOK_URL", default="")
-EVENT_RETENTION_DAYS = env.int("EVENT_RETENTION_DAYS", default=180)
-
-# Upload size limits (REQ-007-10)
-DATA_UPLOAD_MAX_MEMORY_SIZE = 5242880  # 5 MB
-FILE_UPLOAD_MAX_MEMORY_SIZE = 10485760  # 10 MB
-
-# Security hardening when deployed in production (DEBUG=False)
-if not DEBUG:
-    SECURE_SSL_REDIRECT = env.bool("SECURE_SSL_REDIRECT", default=True)
-    SESSION_COOKIE_SECURE = env.bool("SESSION_COOKIE_SECURE", default=True)
-    CSRF_COOKIE_SECURE = env.bool("CSRF_COOKIE_SECURE", default=True)
-    SECURE_HSTS_SECONDS = env.int("SECURE_HSTS_SECONDS", default=31536000)
-    SECURE_HSTS_INCLUDE_SUBDOMAINS = env.bool("SECURE_HSTS_INCLUDE_SUBDOMAINS", default=True)
-    SECURE_HSTS_PRELOAD = env.bool("SECURE_HSTS_PRELOAD", default=True)
-    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 if "pytest" in sys.modules or any("pytest" in arg for arg in sys.argv):
     PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
