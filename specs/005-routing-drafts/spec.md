@@ -20,8 +20,10 @@ Owner decisions already supplied:
 - `tests/fixtures/routing_sample.csv` is a smoke test only, not the acceptance
   sample.
 - The owner labels the 19 rows in `tests/fixtures/routing_review.csv`. A
-  separate shadow set of review-band events is for qualitative context only and
-  is excluded from the precision calculation.
+  separate shadow set of 11 events from the 45-point review band is for
+  qualitative context only and is excluded from the precision calculation; it
+  was ordered by start date then database ID, so it is a sample of the band, not
+  "the top" of it.
 - Image renderer: headless Chromium through Playwright, with bundled Noto Sans
   and Noto Sans Devanagari fonts.
 

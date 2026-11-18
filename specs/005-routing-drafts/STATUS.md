@@ -46,8 +46,10 @@ with the owner; the accuracy figure is pending owner labels.
 
 Acceptance rule revised by the owner on 2026-11-18, fixed before labelling: at
 least **80% precision among the 19 owner-labelled auto-routed Drafts**, i.e. at
-least **16 of 19 correct**. The earlier 30-event requirement is withdrawn. The
-threshold must not be changed after seeing results.
+least **16 of 19 correct**. Report the result as a **count out of 19** (for
+example `17/19`), with the percentage in brackets. The earlier 30-event
+requirement is withdrawn. The threshold must not be changed after seeing
+results.
 
 The 19 real Drafts are the auto-routed population. They are exported for owner
 labelling to `tests/fixtures/routing_review.csv`, with blank `owner_label` and
@@ -55,9 +57,10 @@ labelling to `tests/fixtures/routing_review.csv`, with blank `owner_label` and
 result on proposed labels is **not evidence**.
 
 `tests/fixtures/routing_sample.csv` is a **smoke test only**, not the acceptance
-sample. The shadow set in `tests/fixtures/routing_shadow.csv` holds the 11
-highest-scoring review-band events for qualitative context; it is **excluded
-from the precision figure** and no Drafts were created for it. See
+sample. The shadow set in `tests/fixtures/routing_shadow.csv` is a sample of
+the 45-point review band (all 11 score 45, ordered by start date then database
+ID, not "the top" of the band). It is **excluded from the precision figure** and
+no Drafts were created for it. See
 `tests/fixtures/README-routing-samples.md`.
 
 No routing settings were tuned and no Drafts were deleted.

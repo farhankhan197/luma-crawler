@@ -6,10 +6,15 @@
 - `routing_review.csv` — the **acceptance sample**. It holds the auto-routed
   Draft population (event title, host, page, score and explanation) with blank
   `owner_label` and `reason` columns for the owner to fill in.
-- `routing_shadow.csv` — a **separate shadow set** of the 11 highest-scoring
-  review-band events. It exists for qualitative context only and is excluded
-  from the precision calculation. No Drafts were created for it.
+- `routing_shadow.csv` — a **separate shadow set** of 11 events from the
+  45-point review band (all 11 scored 45). Within that band they were ordered
+  by earliest start date, then database ID, so this is a **sample of the 45
+  band, not "the top" of the review band**. It exists for qualitative context
+  only and is excluded from the precision calculation. No Drafts were created
+  for it.
 
 Acceptance rule, revised by the owner on 2026-11-18 and fixed before labelling:
 at least 80% precision among the 19 owner-labelled auto-routed Drafts, i.e. at
-least 16 of 19 correct. Do not change the threshold after seeing results.
+least 16 of 19 correct. Report the result as a **count out of 19** (for example
+`17/19`, with the percentage in brackets). Do not change the threshold after
+seeing results.
