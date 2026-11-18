@@ -13,6 +13,14 @@
   only and is excluded from the precision calculation. No Drafts were created
   for it.
 
+- `routing_review_labelled.csv` — the owner's completed labels for the
+  acceptance sample. Result: 17/19 correct (89.5%). The labels were drafted
+  with Claude's help from titles, hosts and explanations, then reviewed and
+  confirmed by the owner.
+- `routing_shadow_labelled.csv` — the owner's completed labels for the shadow
+  set. Result: 10/11 correct (90.9%). It is evidence for threshold and recall
+  only and is **not pooled** into the precision figure.
+
 Acceptance rule, revised by the owner on 2026-11-18 and fixed before labelling:
 at least 80% precision among the 19 owner-labelled auto-routed Drafts, i.e. at
 least 16 of 19 correct. Report the result as a **count out of 19** (for example

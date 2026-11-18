@@ -1,7 +1,8 @@
 # Spec 005 status
 
 Status: implementation complete and rolled out on 2026-11-18. Acceptance is
-with the owner; the accuracy figure is pending owner labels.
+with the owner. AC-005-09 has passed at 17/19 (89.5%) on the owner-confirmed
+labels.
 
 ## What is in place
 
@@ -42,32 +43,37 @@ with the owner; the accuracy figure is pending owner labels.
 - No crawling and no publishing occurred. The 53 legacy `InstagramPost` rows
   were not touched.
 
-## Accuracy (not accepted)
+## Accuracy
 
 Acceptance rule revised by the owner on 2026-11-18, fixed before labelling: at
 least **80% precision among the 19 owner-labelled auto-routed Drafts**, i.e. at
-least **16 of 19 correct**. Report the result as a **count out of 19** (for
-example `17/19`), with the percentage in brackets. The earlier 30-event
-requirement is withdrawn. The threshold must not be changed after seeing
-results.
+least **16 of 19 correct**. The earlier 30-event requirement is withdrawn.
 
-The 19 real Drafts are the auto-routed population. They are exported for owner
-labelling to `tests/fixtures/routing_review.csv`, with blank `owner_label` and
-`reason` columns. No accuracy figure is recorded as passed, and the earlier 4/5
-result on proposed labels is **not evidence**.
+**Result: PASSED — 17/19 correct (89.5%)** on `routing_review_labelled.csv`.
 
-`tests/fixtures/routing_sample.csv` is a **smoke test only**, not the acceptance
-sample. The shadow set in `tests/fixtures/routing_shadow.csv` is a sample of
-the 45-point review band (all 11 score 45, ordered by start date then database
-ID, not "the top" of the band). It is **excluded from the precision figure** and
-no Drafts were created for it. See
-`tests/fixtures/README-routing-samples.md`.
+Verification notes:
 
-No routing settings were tuned and no Drafts were deleted.
+- The owner's labels are in `tests/fixtures/routing_review_labelled.csv`; the
+  original `routing_review.csv` remains the blank template.
+- Label provenance: the labels were drafted with Claude's help from titles,
+  hosts and score explanations, then reviewed and confirmed by the owner. The
+  result is therefore assisted labelling, not independent labelling.
+- Wrong rows (2):
+  - *Chai, Coffee & Startup Stories* (Cooking, 90): "Startup networking event;
+    'chai'/'coffee' are just the setting, not food content."
+  - *Private Equity & Finance Dinner: AI in Practice* (Tech, 60): "Primarily a
+    private equity / finance dinner; AI is only the discussion topic."
+- Borderline rows: 5, all labelled correct with the owner's notes kept. The bar
+  allows at most 3 wrong; with 2 wrong now, two more would fail it (15/19).
+- Shadow set: `routing_shadow_labelled.csv` is **10/11 (90.9%)**, with one wrong
+  row (*Private Equity & Finance Dinner: AI in Practice*, Cooking, 45). It is
+  evidence for threshold and recall only and is **not pooled** into precision.
+- `tests/fixtures/routing_sample.csv` remains a **smoke test only**.
+- No routing settings were tuned and no Drafts were created or deleted.
 
 ## Owner decisions still open
 
-- Label the 19 rows in `tests/fixtures/routing_review.csv`.
+- Read the accuracy report and decide what happens to the 19 Drafts.
 - Supply branding for the two placeholder pages; see
   `specs/005-routing-drafts/BRANDING-TODO.md`.
 - Supply Instagram handles and credentials only in a later spec.

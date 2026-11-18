@@ -6,14 +6,13 @@
 - Other category slugs are seeded from the known Luma discover set. The owner
   can edit names, keywords and hashtags on the Categories page; no crawl was
   made to refresh them.
-- AC-005-09 is not accepted. `routing_sample.csv` is a smoke test only; its
-  4/5 result on proposed labels is not evidence. The acceptance rule, revised
-  by the owner on 2026-11-18 and fixed before labelling, is at least 80%
-  precision among the 19 owner-labelled auto-routed Drafts (at least 16 of 19,
-  reported as a count such as 17/19). The acceptance sample is
-  `tests/fixtures/routing_review.csv`; the shadow set in
-  `tests/fixtures/routing_shadow.csv` is a sample of the 45-point review band
-  (ordered by start date then database ID) and is excluded from the figure.
+- AC-005-09 passed at **17/19 (89.5%)** on the owner-confirmed labels. The rule
+  was fixed before labelling: at least 80% precision among the 19 auto-routed
+  Drafts (at least 16/19). `routing_sample.csv` remains a smoke test only; its
+  4/5 result is not evidence. Labels were drafted with Claude's help from
+  titles, hosts and explanations, then reviewed and confirmed by the owner. The
+  shadow set (`routing_shadow_labelled.csv`, 10/11) is evidence for threshold
+  and recall only and is excluded from precision.
 - Default routing weights and thresholds were tuned for the collected data,
   which currently has no Luma categories or tags: title 30, description 15,
   tag 10, Luma category 40, host history 20; routed at 60 and review at 30.
