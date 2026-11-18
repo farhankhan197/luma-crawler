@@ -83,7 +83,12 @@ Verification notes:
   The other 17 Drafts are unchanged and still in `draft`.
 - Spec 005 has no Post review/reject screen; that is Spec 006. The rejections
   were therefore applied at the data layer using the Post rejection fields and
-  the audit log, not through a UI.
+  the audit log, not through a UI. Spec 006 notes now require its reject screen
+  to use the same `state` / `reject_reason` / `post.rejected` audit path.
+- Post-rejection dry run: 1,661 events, routed 19, review 44, skipped 3,259,
+  drafts 0. Both rejected page/event pairs still route in the dry-run output,
+  but a real draft call returns `None` for each because a Post already exists;
+  no new Draft would be created. Post count stays at 19 (17 draft, 2 rejected).
 - Follow-up proposals are in `specs/follow-ups/FU-001-routing-tuning.md`
   (separate from Spec 005): tighten Food & Drink matching, and evaluate a
   Tech/AI threshold below 60. Both are **proposed only and not applied**.
