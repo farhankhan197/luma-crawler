@@ -13,6 +13,11 @@
   titles, hosts and explanations, then reviewed and confirmed by the owner. The
   shadow set (`routing_shadow_labelled.csv`, 10/11) is evidence for threshold
   and recall only and is excluded from precision.
+- Spec 005 defines the Post rejection fields but no Post review/reject screen;
+  approval and rejection belong to Spec 006. The owner-requested rejection of
+  the two wrong Drafts was applied directly to `Post.state` /
+  `Post.reject_reason`, with `post.rejected` audit entries, rather than through
+  a UI flow.
 - Default routing weights and thresholds were tuned for the collected data,
   which currently has no Luma categories or tags: title 30, description 15,
   tag 10, Luma category 40, host history 20; routed at 60 and review at 30.

@@ -1,8 +1,9 @@
 # Spec 005 status
 
-Status: implementation complete and rolled out on 2026-11-18. Acceptance is
-with the owner. AC-005-09 has passed at 17/19 (89.5%) on the owner-confirmed
-labels.
+Status: implementation complete, rolled out and **accepted by the owner** on
+2026-11-18 at 17/19 (89.5%). The acceptance carries the caveat that the single
+Cooking Draft was one of the two wrong rows. The two wrong Drafts were rejected,
+not deleted; the other 17 remain Drafts.
 
 ## What is in place
 
@@ -50,6 +51,8 @@ least **80% precision among the 19 owner-labelled auto-routed Drafts**, i.e. at
 least **16 of 19 correct**. The earlier 30-event requirement is withdrawn.
 
 **Result: PASSED — 17/19 correct (89.5%)** on `routing_review_labelled.csv`.
+Spec 005 was accepted on this result, with the caveat that the only Cooking
+Draft was wrong.
 
 Verification notes:
 
@@ -71,9 +74,24 @@ Verification notes:
 - `tests/fixtures/routing_sample.csv` remains a **smoke test only**.
 - No routing settings were tuned and no Drafts were created or deleted.
 
+## After acceptance
+
+- The two wrong Drafts were rejected: *Chai, Coffee & Startup Stories* (Cooking)
+  and *Private Equity & Finance Dinner: AI in Practice* (Tech). Both now hold
+  state `rejected` with the owner's reason in `reject_reason`; audit entries
+  `post.rejected` record the reason and the labelling file. Nothing was deleted.
+  The other 17 Drafts are unchanged and still in `draft`.
+- Spec 005 has no Post review/reject screen; that is Spec 006. The rejections
+  were therefore applied at the data layer using the Post rejection fields and
+  the audit log, not through a UI.
+- Follow-up proposals are in `specs/follow-ups/FU-001-routing-tuning.md`
+  (separate from Spec 005): tighten Food & Drink matching, and evaluate a
+  Tech/AI threshold below 60. Both are **proposed only and not applied**.
+
 ## Owner decisions still open
 
-- Read the accuracy report and decide what happens to the 19 Drafts.
+- Review the proposals in `specs/follow-ups/FU-001-routing-tuning.md`; no tuning
+  or Draft action will happen before approval.
 - Supply branding for the two placeholder pages; see
   `specs/005-routing-drafts/BRANDING-TODO.md`.
 - Supply Instagram handles and credentials only in a later spec.

@@ -26,3 +26,7 @@ at least 80% precision among the 19 owner-labelled auto-routed Drafts, i.e. at
 least 16 of 19 correct. Report the result as a **count out of 19** (for example
 `17/19`, with the percentage in brackets). Do not change the threshold after
 seeing results.
+
+After acceptance the two wrong Drafts (Cooking: *Chai, Coffee & Startup
+Stories*; Tech: *Private Equity & Finance Dinner: AI in Practice*) were marked
+`rejected` with the owner's reasons and audit entries. They were not deleted.
