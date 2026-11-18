@@ -15,4 +15,4 @@ Status: in progress (started 2026-11-17)
 | TASK-005-09: Draft creation with image, caption, alt text | REQ-005-10 | service, tests | Rendered event creates one Draft post with all fields | Complete |
 | TASK-005-10: Pages, permissions, audit | REQ-005-11 | views, templates, permissions, tests | Role matrix and audit tests pass | Complete; 5 pages and 5 actions |
 | TASK-005-11: Labelled sample and accuracy report | AC-005-09 | `tests/fixtures/routing_sample.csv`, tests | Test runs on file labels; report accuracy; mark pending owner labels | Complete; 4/5 (80%) on proposed labels, pending owner |
-| TASK-005-12: Backup, migrate, seed, dry run, real drafts, report | all | STATUS.md, DEVIATIONS.md | Backup, forward/reverse proof, dry run then real routing | Pending |
+| TASK-005-12: Backup, migrate, seed, dry run, real drafts, report | all | STATUS.md, DEVIATIONS.md | Backup, forward/reverse proof, dry run then real routing | Complete; backup, proof, 19 drafts, rerun added none |
