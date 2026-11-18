@@ -6,7 +6,7 @@
 - `routing_review.csv` — the **acceptance sample**. It holds the auto-routed
   Draft population (event title, host, page, score and explanation) with blank
   `owner_label` and `reason` columns for the owner to fill in.
-- `routing_shadow.csv` — a **separate shadow set** of the highest-scoring
+- `routing_shadow.csv` — a **separate shadow set** of the 11 highest-scoring
   review-band events. It exists for qualitative context only and is excluded
   from the precision calculation. No Drafts were created for it.
 

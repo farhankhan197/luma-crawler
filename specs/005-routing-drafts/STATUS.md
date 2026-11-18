@@ -55,9 +55,10 @@ labelling to `tests/fixtures/routing_review.csv`, with blank `owner_label` and
 result on proposed labels is **not evidence**.
 
 `tests/fixtures/routing_sample.csv` is a **smoke test only**, not the acceptance
-sample. The shadow set in `tests/fixtures/routing_shadow.csv` holds review-band
-events for qualitative context; it is **excluded from the precision figure**.
-See `tests/fixtures/README-routing-samples.md`.
+sample. The shadow set in `tests/fixtures/routing_shadow.csv` holds the 11
+highest-scoring review-band events for qualitative context; it is **excluded
+from the precision figure** and no Drafts were created for it. See
+`tests/fixtures/README-routing-samples.md`.
 
 No routing settings were tuned and no Drafts were deleted.
 
