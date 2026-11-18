@@ -20,6 +20,25 @@ from __future__ import annotations
 from crawler.parsers.event import _extract_host_ref, _parse_dt, _first, _float_or_none
 
 
+def _clean_price(val):
+    if val is None:
+        return None
+    if isinstance(val, dict):
+        if "cents" in val and val["cents"] is not None:
+            try:
+                return float(val["cents"]) / 100.0
+            except (TypeError, ValueError):
+                pass
+        for key in ("price", "amount", "cost"):
+            if val.get(key) is not None:
+                return _clean_price(val[key])
+        return None
+    try:
+        return float(str(val).replace(",", "").strip())
+    except (TypeError, ValueError):
+        return None
+
+
 def parse_list_entry(entry: dict, discovered_via: str) -> dict | None:
     """Turn one calendar/profile list entry into a partial event record."""
     if not isinstance(entry, dict):
@@ -66,9 +85,9 @@ def parse_list_entry(entry: dict, discovered_via: str) -> dict | None:
         "lat": _float_or_none(_first(coordinate, "latitude", "lat")),
         "lng": _float_or_none(_first(coordinate, "longitude", "lng")),
         "is_free": ticket.get("is_free"),
-        "price_min": ticket.get("price"),
-        "price_max": ticket.get("max_price"),
-        "currency": "",
+        "price_min": _clean_price(ticket.get("price")),
+        "price_max": _clean_price(ticket.get("max_price")),
+        "currency": (ticket.get("price") if isinstance(ticket.get("price"), dict) else {}).get("currency", "") or ticket.get("currency", ""),
         "ticket_types": [],
         "capacity": None,
         "is_sold_out": ticket.get("is_sold_out"),

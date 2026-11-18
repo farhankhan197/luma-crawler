@@ -48,6 +48,10 @@ def _host_country(host):
         for value in (raw.get("country_code"), raw.get("country")):
             if value:
                 return str(value)
+    if host.event_hosts.filter(
+        event__country__in=["IN", "India", "Bharat", "भारत"]
+    ).exists():
+        return "IN"
     return ""
 
 

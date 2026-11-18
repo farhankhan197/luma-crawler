@@ -12,6 +12,8 @@ returns a Deferred. Using deferToThread here satisfies both requirements:
 from __future__ import annotations
 import logging
 
+from crawler.parsers.sweep import _clean_price
+
 from scrapy.exceptions import DropItem
 
 logger = logging.getLogger(__name__)
@@ -187,8 +189,8 @@ class EventPipeline:
             "lat": data.get("lat") if data.get("lat") is not None else getattr(existing, "lat", None),
             "lng": data.get("lng") if data.get("lng") is not None else getattr(existing, "lng", None),
             "is_free": data.get("is_free") if data.get("is_free") is not None else getattr(existing, "is_free", None),
-            "price_min": data.get("price_min") if data.get("price_min") is not None else getattr(existing, "price_min", None),
-            "price_max": data.get("price_max") if data.get("price_max") is not None else getattr(existing, "price_max", None),
+            "price_min": _clean_price(data.get("price_min")) if data.get("price_min") is not None else getattr(existing, "price_min", None),
+            "price_max": _clean_price(data.get("price_max")) if data.get("price_max") is not None else getattr(existing, "price_max", None),
             "currency": data.get("currency", "") or (existing.currency if existing else ""),
             "ticket_types": data.get("ticket_types") or (existing.ticket_types if existing else []),
             "capacity": data.get("capacity") if data.get("capacity") is not None else getattr(existing, "capacity", None),
@@ -343,8 +345,8 @@ class FrontierPipeline:
             defaults={
                 "kind": data.get("kind", "event"),
                 "source": CrawlTarget.SOURCE_SEED if data.get("kind") in {"seed", "city", "category"} else CrawlTarget.SOURCE_DISCOVERED,
-                "luma_id": data.get("luma_id", ""),
-                "country": data.get("country", ""),
+                "luma_id": data.get("luma_id") or "",
+                "country": data.get("country") or "",
                 "status": CrawlTarget.STATUS_PENDING,
                 "priority": data.get("priority", 0),
                 "depth": data.get("depth", 0),

@@ -206,10 +206,10 @@ class LumaSpider(scrapy.Spider):
                 models.Q(kind=CrawlTarget.KIND_CATEGORY, country__iexact="IN")
             ).filter(
                 ~models.Q(kind__in=(CrawlTarget.KIND_HOST_PROFILE, CrawlTarget.KIND_HOST_CALENDAR)) |
-                models.Q(kind__in=(CrawlTarget.KIND_HOST_PROFILE, CrawlTarget.KIND_HOST_CALENDAR), country__iexact="IN") |
+                models.Q(kind__in=(CrawlTarget.KIND_HOST_PROFILE, CrawlTarget.KIND_HOST_CALENDAR), country__in=("IN", "India", "Bharat", "भारत")) |
                 models.Q(kind__in=(CrawlTarget.KIND_HOST_PROFILE, CrawlTarget.KIND_HOST_CALENDAR),
                          discovered_from__kind=CrawlTarget.KIND_EVENT,
-                         discovered_from__country__iexact="IN")
+                         discovered_from__country__in=("IN", "India", "Bharat", "भारत"))
             ).order_by("-priority", "depth", "id")
         )
 
@@ -615,13 +615,13 @@ class LumaSpider(scrapy.Spider):
             yield from self._enqueue_event_relations(event, source_url, depth)
 
         if result.get("has_more") and result.get("next_cursor"):
-            meta = dict(meta)
-            meta["sweep_page"] = int(meta.get("sweep_page", 1)) + 1
+            next_meta = {k: v for k, v in meta.items() if not k.startswith("download_")}
+            next_meta["sweep_page"] = int(meta.get("sweep_page", 1)) + 1
             yield scrapy.Request(
                 url=host_sweep_api_url(route, api_id, period, result["next_cursor"]),
                 callback=self.parse,
                 errback=self.errback,
-                meta=meta,
+                meta=next_meta,
                 dont_filter=True,
             )
         else:
@@ -637,9 +637,10 @@ class LumaSpider(scrapy.Spider):
         from lumacrawl.models import Event
 
         url = event.get("url") or ""
-        if not url:
+        luma_id = event.get("luma_id") or ""
+        if not url or not luma_id:
             return
-        existing = Event.objects.filter(luma_id=event["luma_id"]).values_list("is_partial", flat=True).first()
+        existing = Event.objects.filter(luma_id=luma_id).values_list("is_partial", flat=True).first()
         if existing is False:
             return
         yield FrontierItem(
