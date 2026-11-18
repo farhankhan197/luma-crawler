@@ -6,6 +6,7 @@ from accounts import scraper_control_views
 from accounts import scraper_proxy_views
 from accounts import data_views
 from accounts import quality_views
+from accounts import routing_views
 
 app_name = "accounts"
 
@@ -39,4 +40,9 @@ urlpatterns = [
     path("hosts/<int:host_id>/resweep/", data_views.resweep_host, name="resweep_host"),
     path("scraper/quality/", quality_views.quality, name="quality"),
     path("scraper/quality/<str:action>/run/", quality_views.run_fix, name="quality_fix"),
+    path("routing/categories/", routing_views.categories, name="routing_categories"),
+    path("routing/review/", routing_views.needs_review, name="needs_review"),
+    path("routing/rules/", routing_views.routing_rules, name="routing_rules"),
+    path("routing/templates/", routing_views.templates, name="routing_templates"),
+    path("routing/blocklists/", routing_views.blocklists, name="blocklists"),
 ]

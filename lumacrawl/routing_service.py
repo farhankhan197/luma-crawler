@@ -15,7 +15,7 @@ from datetime import timedelta
 from django.utils import timezone
 
 from crawler.routing import category_view, decision_band, event_facts, score_category
-from lumacrawl.models import Event, Post, RoutingDecision
+from lumacrawl.models import Event, Post, RoutingDecision, RoutingRule
 
 # Every skip has a stable code so the UI and tests can rely on it.
 REASON_PAST = "past"
@@ -151,6 +151,37 @@ def check_page_eligibility(event, page, config, now=None, blocklist=()) -> tuple
     return None
 
 
+def rule_matches(rule, event) -> bool:
+    """Evaluate a RoutingRule's conditions against one event."""
+    conditions = rule.conditions or {}
+    text = f"{event.name or ''}\n{event.description or ''}".lower()
+    category_values = set()
+    for item in event.categories or []:
+        if isinstance(item, dict):
+            for key in ("slug", "name"):
+                if item.get(key):
+                    category_values.add(str(item[key]).strip().lower())
+        else:
+            category_values.add(str(item).strip().lower())
+
+    def values(key):
+        return [str(value).strip().lower() for value in conditions.get(key, []) if str(value).strip()]
+
+    category_any = values("category_any")
+    if category_any and not category_values.intersection(category_any):
+        return False
+    text_any = values("text_any")
+    if text_any and not any(value in text for value in text_any):
+        return False
+    city_in = values("city_in")
+    if city_in and (event.city or "").strip().lower() not in city_in:
+        return False
+    text_not = values("text_not")
+    if text_not and any(value in text for value in text_not):
+        return False
+    return True
+
+
 def host_history_category(event, page, config) -> str:
     """Most common category slug the event's hosts have posted before."""
     allowed = set(page.page_categories.values_list("category__slug", flat=True))
@@ -235,6 +266,12 @@ def build_page_decisions(event, pages, config, now, blocklist=()):
         outcome = decision_band(scored["score"], config)
         code = "" if outcome != RoutingDecision.OUTCOME_SKIPPED else REASON_NO_SIGNAL
         reason = scored["explanation"]
+        for rule in RoutingRule.objects.filter(page=page, enabled=True):
+            if rule_matches(rule, event):
+                outcome = RoutingDecision.OUTCOME_ROUTED
+                code = ""
+                reason = f"Rule '{rule.name}' matched; {reason}"
+                break
         if outcome == RoutingDecision.OUTCOME_SKIPPED:
             reason = f"{REASON_NO_SIGNAL}: {reason}"
         candidates.append({
@@ -300,3 +337,54 @@ def record_decisions(event, candidates, run_id):
             run_id=run_id,
         )
     return [item for item in candidates if item["outcome"] == RoutingDecision.OUTCOME_ROUTED]
+
+
+def create_draft(event, page, category=None, images=True):
+    """Create exactly one Draft Post for a page/event, or return None.
+
+    Rendering errors leave the draft visible in the Failed state and are
+    re-raised so the caller can report them.
+    """
+    from lumacrawl import rendering
+    from lumacrawl.models import Template
+
+    if Post.objects.filter(page=page, event=event).exists():
+        return None
+    image_template = (
+        page.templates.filter(kind=Template.KIND_IMAGE, is_active=True)
+        .order_by("-version").first()
+    )
+    caption_template = (
+        page.templates.filter(kind=Template.KIND_CAPTION, is_active=True)
+        .order_by("-version").first()
+    )
+    if caption_template is None:
+        return None
+    post = Post.objects.create(
+        page=page, event=event, state=Post.STATE_DRAFT,
+        event_snapshot={
+            "name": event.name, "url": event.url, "start_at": str(event.start_at),
+            "city": event.city, "venue": event.venue_name,
+        },
+    )
+    try:
+        if images and image_template is not None:
+            assets = rendering.render_draft_assets(
+                event, page, image_template, caption_template, category
+            )
+        else:
+            assets = {
+                "caption": rendering.render_caption(event, page, caption_template, category),
+                "alt_text": rendering.render_alt_text(event, page, caption_template, category),
+                "image_url": "",
+            }
+        post.caption = assets["caption"]
+        post.alt_text = assets["alt_text"]
+        post.image_url = assets.get("image_url", "")
+        post.save(update_fields=["caption", "alt_text", "image_url", "updated_at"])
+        return post
+    except Exception as exc:
+        post.state = Post.STATE_FAILED
+        post.error = str(exc)[:2000]
+        post.save(update_fields=["state", "error", "updated_at"])
+        raise

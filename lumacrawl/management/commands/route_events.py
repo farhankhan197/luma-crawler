@@ -11,11 +11,10 @@ from django.db import transaction
 from django.utils import timezone
 
 from accounts.models import InstagramPage
-from lumacrawl import rendering
 from lumacrawl.models import (
-    BlocklistKeyword, Event, Post, RoutingConfig, Template,
+    BlocklistKeyword, Event, RoutingConfig,
 )
-from lumacrawl.routing_service import record_decisions, route_events_batch
+from lumacrawl.routing_service import create_draft, record_decisions, route_events_batch
 
 
 def _pages():
@@ -25,12 +24,6 @@ def _pages():
         .prefetch_related("page_categories__category")
         .order_by("name", "pk")
     )
-
-
-def _templates(page):
-    image = page.templates.filter(kind=Template.KIND_IMAGE, is_active=True).order_by("-version").first()
-    caption = page.templates.filter(kind=Template.KIND_CAPTION, is_active=True).order_by("-version").first()
-    return image, caption
 
 
 class Command(BaseCommand):
@@ -95,44 +88,17 @@ class Command(BaseCommand):
         self.stdout.write(self.style.WARNING(summary) if dry_run else self.style.SUCCESS(summary))
 
     def _create_draft(self, event, item, config, images=True):
-        page = item["page"]
-        if Post.objects.filter(page=page, event=event).exists():
-            # One draft per page and event; a rerun must not duplicate it.
-            return 0
-        image_template, caption_template = _templates(page)
-        if caption_template is None:
-            self.stderr.write(f"No active caption template for {page.name}; kept the decision only.")
-            return 0
-        post = Post.objects.create(
-            page=page, event=event, state=Post.STATE_DRAFT,
-            event_snapshot={
-                "name": event.name, "url": event.url, "start_at": str(event.start_at),
-                "city": event.city, "venue": event.venue_name,
-            },
-        )
         try:
-            if images and image_template is not None:
-                assets = rendering.render_draft_assets(
-                    event, page, image_template, caption_template, item.get("category")
-                )
-            else:
-                assets = {
-                    "caption": rendering.render_caption(
-                        event, page, caption_template, item.get("category")
-                    ),
-                    "alt_text": rendering.render_alt_text(
-                        event, page, caption_template, item.get("category")
-                    ),
-                    "image_url": "",
-                }
-            post.caption = assets["caption"]
-            post.alt_text = assets["alt_text"]
-            post.image_url = assets.get("image_url", "")
-            post.save(update_fields=["caption", "alt_text", "image_url", "updated_at"])
-            return 1
+            post = create_draft(event, item["page"], item.get("category"), images=images)
         except Exception as exc:  # keep the draft visible with a plain error
-            post.state = Post.STATE_FAILED
-            post.error = str(exc)[:2000]
-            post.save(update_fields=["state", "error", "updated_at"])
-            self.stderr.write(f"Draft render failed for {event.luma_id} -> {page.name}: {exc}")
+            self.stderr.write(
+                f"Draft render failed for {event.luma_id} -> {item['page'].name}: {exc}"
+            )
             return -1
+        if post is None:
+            self.stderr.write(
+                f"No draft for {event.luma_id} -> {item['page'].name} "
+                "(already exists or no active caption template)."
+            )
+            return 0
+        return 1

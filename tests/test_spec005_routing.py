@@ -177,6 +177,32 @@ class TestDecisionBands:
         assert result["reason"]
         assert "Tech:" in result["reason"]
 
+    def test_enabled_rule_routes_a_low_scoring_event(self):
+        from lumacrawl.models import RoutingRule
+
+        category = make_category(weight=1.0)
+        page = make_page("Tech Events", [category])
+        event = make_event("evt-rule", categories=[], name="Founders dinner", tags=[], description="")
+        config = make_config()
+        assert decision_for(event, page, config)["outcome"] == "skipped"
+        RoutingRule.objects.create(
+            page=page, name="Founders", conditions={"text_any": ["founders"]}, enabled=True,
+        )
+        result = decision_for(event, page, config)
+        assert result["outcome"] == "routed"
+        assert "Founders" in result["reason"]
+
+    def test_disabled_rule_does_not_route(self):
+        from lumacrawl.models import RoutingRule
+
+        category = make_category(weight=1.0)
+        page = make_page("Tech Events", [category])
+        event = make_event("evt-rule-off", categories=[], name="Founders dinner", tags=[], description="")
+        RoutingRule.objects.create(
+            page=page, name="Founders", conditions={"text_any": ["founders"]}, enabled=False,
+        )
+        assert decision_for(event, page)["outcome"] == "skipped"
+
 
 @pytest.mark.django_db
 class TestRouteEventsCommand:
@@ -215,7 +241,7 @@ class TestRouteEventsCommand:
             }
 
         monkeypatch.setattr(
-            "lumacrawl.management.commands.route_events.rendering.render_draft_assets",
+            "lumacrawl.rendering.render_draft_assets",
             fake_assets,
         )
         self._run()
@@ -232,7 +258,7 @@ class TestRouteEventsCommand:
         pages = [make_page(f"Tech {index}", [category]) for index in range(3)]
         event = make_event()
         monkeypatch.setattr(
-            "lumacrawl.management.commands.route_events.rendering.render_draft_assets",
+            "lumacrawl.rendering.render_draft_assets",
             lambda *args, **kwargs: {"caption": "c", "alt_text": "a", "image_url": "i.jpg"},
         )
         self._run()
@@ -254,7 +280,7 @@ class TestRouteEventsCommand:
             raw_json={"event": {"recurrence_id": "rec-1"}},
         )
         monkeypatch.setattr(
-            "lumacrawl.management.commands.route_events.rendering.render_draft_assets",
+            "lumacrawl.rendering.render_draft_assets",
             lambda *args, **kwargs: {"caption": "c", "alt_text": "a", "image_url": "i.jpg"},
         )
         self._run()

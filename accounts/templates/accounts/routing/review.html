@@ -1,0 +1,59 @@
+{% extends "accounts/base.html" %}
+{% block title %}Needs review{% endblock %}
+{% block breadcrumb %}Needs review{% endblock %}
+{% block content %}
+<h1>Needs review</h1>
+<p>Middle-band and uncategorised events. Assign a category or page, or dismiss the event.</p>
+
+<table>
+  <thead><tr><th>Event</th><th>Score and reason</th><th>Action</th></tr></thead>
+  <tbody>
+  {% for row in rows %}
+    <tr>
+      <td>
+        <a href="{% url 'accounts:event_detail' row.event.pk %}">{{ row.event.name }}</a><br>
+        <span class="muted">{{ row.event.start_at|date:"d M Y H:i" }} · {{ row.event.city }}</span>
+        {% if row.event.categories %}<div class="muted">{{ row.event.categories }}</div>{% endif %}
+      </td>
+      <td>
+        {% if row.decision %}
+          <strong>{{ row.decision.score }}</strong>
+          {% if row.decision.page %}&rarr; {{ row.decision.page.name }}{% endif %}
+          <div class="muted">{{ row.decision.reason }}</div>
+        {% else %}
+          <span class="muted">Uncategorised</span>
+        {% endif %}
+      </td>
+      <td>
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="assign_category">
+          <input type="hidden" name="event" value="{{ row.event.pk }}">
+          <select name="category">
+            {% for category in categories %}<option value="{{ category.pk }}">{{ category.name }}</option>{% endfor %}
+          </select>
+          <button type="submit">Assign category</button>
+        </form>
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="assign_page">
+          <input type="hidden" name="event" value="{{ row.event.pk }}">
+          <select name="page">
+            {% for page in pages %}<option value="{{ page.pk }}">{{ page.name }}</option>{% endfor %}
+          </select>
+          <button type="submit">Assign page and draft</button>
+        </form>
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="dismiss">
+          <input type="hidden" name="event" value="{{ row.event.pk }}">
+          <button type="submit">Dismiss</button>
+        </form>
+      </td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="3">Nothing needs review.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

@@ -1,0 +1,71 @@
+{% extends "accounts/base.html" %}
+{% block title %}Blocklists and opt-outs{% endblock %}
+{% block breadcrumb %}Blocklists and opt-outs{% endblock %}
+{% block content %}
+<h1>Blocklists and opt-outs</h1>
+<p>Blocked keywords stop routing immediately. Hosts who opted out are never promoted.</p>
+
+<div class="card">
+  <h2>Add a blocklist keyword</h2>
+  <form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="add_keyword">
+    <p><label>Keyword <input name="keyword" required></label>
+       <label>Reason <input name="reason" size="50"></label></p>
+    <button type="submit">Add keyword</button>
+  </form>
+</div>
+
+<table>
+  <thead><tr><th>Keyword</th><th>Reason</th><th></th></tr></thead>
+  <tbody>
+  {% for keyword in keywords %}
+    <tr>
+      <td>{{ keyword.keyword }}</td>
+      <td>{{ keyword.reason }}</td>
+      <td>
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="remove_keyword">
+          <input type="hidden" name="keyword_id" value="{{ keyword.pk }}">
+          <button type="submit">Remove</button>
+        </form>
+      </td>
+    </tr>
+  {% empty %}<tr><td colspan="3">No blocked keywords.</td></tr>{% endfor %}
+  </tbody>
+</table>
+
+<h2>Opted-out hosts</h2>
+<table>
+  <thead><tr><th>Host</th><th>Opted out at</th><th>Reason</th><th></th></tr></thead>
+  <tbody>
+  {% for host in hosts %}
+    <tr>
+      <td>{{ host.luma_id }}</td>
+      <td>{{ host.opted_out_at|date:"d M Y H:i"|default:"-" }}</td>
+      <td>{{ host.opt_out_reason }}</td>
+      <td>
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="restore_host">
+          <input type="hidden" name="host_id" value="{{ host.pk }}">
+          <button type="submit">Lift opt-out</button>
+        </form>
+      </td>
+    </tr>
+  {% empty %}<tr><td colspan="4">No opted-out hosts.</td></tr>{% endfor %}
+  </tbody>
+</table>
+
+<div class="card">
+  <h2>Opt out a host by ID</h2>
+  <form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="opt_out_host">
+    <p><label>Host database ID <input name="host_id" type="number" required></label>
+       <label>Reason <input name="reason" size="50"></label></p>
+    <button type="submit">Opt out and clear profile</button>
+  </form>
+</div>
+{% endblock %}

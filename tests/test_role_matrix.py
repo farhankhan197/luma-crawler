@@ -24,6 +24,11 @@ EXPECTED_GRANTS = {
     "view_analytics": {"Admin": True, "Scraper Operator": True, "Page Manager": "own_pages", "Approver": "own_pages", "Editor": "own_pages", "Viewer": "own_pages"},
     "view_audit_log": {"Admin": True, "Scraper Operator": False, "Page Manager": "own_pages", "Approver": False, "Editor": False, "Viewer": False},
     "manage_system": {"Admin": True, "Scraper Operator": False, "Page Manager": False, "Approver": False, "Editor": False, "Viewer": False},
+    "manage_categories": {"Admin": True, "Scraper Operator": False, "Page Manager": False, "Approver": False, "Editor": False, "Viewer": False},
+    "review_events": {"Admin": True, "Scraper Operator": False, "Page Manager": "own_pages", "Approver": "own_pages", "Editor": "own_pages", "Viewer": False},
+    "manage_routing_rules": {"Admin": True, "Scraper Operator": False, "Page Manager": "own_pages", "Approver": False, "Editor": False, "Viewer": False},
+    "manage_templates": {"Admin": True, "Scraper Operator": False, "Page Manager": "own_pages", "Approver": False, "Editor": False, "Viewer": False},
+    "manage_blocklists": {"Admin": True, "Scraper Operator": True, "Page Manager": "own_pages", "Approver": False, "Editor": False, "Viewer": False},
 }
 
 

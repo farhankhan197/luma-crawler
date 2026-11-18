@@ -1,0 +1,71 @@
+{% extends "accounts/base.html" %}
+{% block title %}Categories{% endblock %}
+{% block breadcrumb %}Categories{% endblock %}
+{% block content %}
+<h1>Categories</h1>
+<p>Luma category slugs and the pages that carry them. Launch categories are marked.</p>
+
+<div class="card">
+  <h2>Add or update a category</h2>
+  <form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="save">
+    <p><label>Luma slug <input name="slug" required placeholder="tech"></label></p>
+    <p><label>Name <input name="name" placeholder="Tech"></label></p>
+    <p><label>Keywords (comma separated) <input name="keywords" size="60"></label></p>
+    <p><label>Hashtags (comma separated) <input name="hashtags" size="60"></label></p>
+    <p><label>Weight <input name="weight" type="number" step="0.1" value="1.0" style="width:6rem"></label>
+       <label><input type="checkbox" name="is_launch"> Launch category</label></p>
+    <button type="submit">Save category</button>
+  </form>
+</div>
+
+<table>
+  <thead><tr><th>Category</th><th>Keywords</th><th>Hashtags</th><th>Pages</th><th>Save</th></tr></thead>
+  <tbody>
+  {% for row in rows %}
+    <tr>
+      <td>
+        <strong>{{ row.category.name }}</strong><br>
+        <code>{{ row.category.slug }}</code>
+        {% if row.category.is_launch %}<span class="muted">launch</span>{% endif %}
+      </td>
+      <td colspan="4">
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="save">
+          <input type="hidden" name="slug" value="{{ row.category.slug }}">
+          <p><label>Name <input name="name" value="{{ row.category.name }}"></label>
+             <label>Weight <input name="weight" type="number" step="0.1" value="{{ row.category.weight }}" style="width:5rem"></label>
+             <label><input type="checkbox" name="is_launch" {% if row.category.is_launch %}checked{% endif %}> Launch</label></p>
+          <p><label>Keywords <input name="keywords" size="70" value="{{ row.keywords }}"></label></p>
+          <p><label>Hashtags <input name="hashtags" size="70" value="{{ row.hashtags }}"></label></p>
+          <button type="submit">Save</button>
+        </form>
+        <div class="muted">
+          Pages:
+          {% for link in row.links %}
+            {{ link.page.name }}
+            <form method="post" style="display:inline">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="unlink_page">
+              <input type="hidden" name="link" value="{{ link.pk }}">
+              <button type="submit">unlink</button>
+            </form>
+          {% empty %}none{% endfor %}
+        </div>
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="link_page">
+          <input type="hidden" name="category" value="{{ row.category.pk }}">
+          <select name="page">
+            {% for page in pages %}<option value="{{ page.pk }}">{{ page.name }}</option>{% endfor %}
+          </select>
+          <button type="submit">Link to page</button>
+        </form>
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

@@ -1,0 +1,82 @@
+{% extends "accounts/base.html" %}
+{% block title %}Routing rules{% endblock %}
+{% block breadcrumb %}Routing rules{% endblock %}
+{% block content %}
+<h1>Routing rules</h1>
+<p>A matching rule sends an event to its page regardless of the score. Test writes nothing.</p>
+
+<div class="card">
+  <h2>New or updated rule</h2>
+  <form method="post">
+    {% csrf_token %}
+    <p><label>Name <input name="name" required value="{{ form.name }}"></label>
+       <label>Page <select name="page">{% for page in pages %}<option value="{{ page.pk }}" {% if form.page == page.pk|stringformat:"s" %}selected{% endif %}>{{ page.name }}</option>{% endfor %}</select></label>
+       <label><input type="checkbox" name="enabled" checked> Enabled</label></p>
+    <p><label>Category is any of <input name="category_any" size="40" value="{{ form.category_any }}"></label></p>
+    <p><label>Text contains any of <input name="text_any" size="40" value="{{ form.text_any }}"></label></p>
+    <p><label>City is in <input name="city_in" size="40" value="{{ form.city_in }}"></label></p>
+    <p><label>Text does not contain <input name="text_not" size="40" value="{{ form.text_not }}"></label></p>
+    <button type="submit" name="action" value="save">Save rule</button>
+    <button type="submit" name="action" value="test">Test</button>
+  </form>
+</div>
+
+{% if test_result %}
+<div class="card">
+  <h2>Test result</h2>
+  <p>{{ test_result.count }} event(s) match. First 20:</p>
+  <ul>
+    {% for event in test_result.samples %}
+      <li>{{ event.name }} — {{ event.city }}, {{ event.start_at|date:"d M Y" }}</li>
+    {% empty %}<li>No matches.</li>{% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+<table>
+  <thead><tr><th>Rule</th><th>Conditions</th><th>Status</th><th>History</th></tr></thead>
+  <tbody>
+  {% for row in rows %}
+    <tr>
+      <td><strong>{{ row.rule.name }}</strong><br><span class="muted">{{ row.rule.page.name }}</span></td>
+      <td>
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="save">
+          <input type="hidden" name="rule_id" value="{{ row.rule.pk }}">
+          <input type="hidden" name="page" value="{{ row.rule.page_id }}">
+          <p><label>Name <input name="name" value="{{ row.rule.name }}"></label></p>
+          <p><label>Category any <input name="category_any" value="{{ row.rule.conditions.category_any|join:', ' }}"></label></p>
+          <p><label>Text any <input name="text_any" value="{{ row.rule.conditions.text_any|join:', ' }}"></label></p>
+          <p><label>City in <input name="city_in" value="{{ row.rule.conditions.city_in|join:', ' }}"></label></p>
+          <p><label>Text not <input name="text_not" value="{{ row.rule.conditions.text_not|join:', ' }}"></label></p>
+          <label><input type="checkbox" name="enabled" {% if row.rule.enabled %}checked{% endif %}> Enabled</label>
+          <button type="submit">Save</button>
+        </form>
+      </td>
+      <td>
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="toggle">
+          <input type="hidden" name="rule_id" value="{{ row.rule.pk }}">
+          <button type="submit">{% if row.rule.enabled %}Disable{% else %}Enable{% endif %}</button>
+        </form>
+      </td>
+      <td>
+        {% for version in row.versions %}
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="revert">
+            <input type="hidden" name="rule_id" value="{{ row.rule.pk }}">
+            <input type="hidden" name="version" value="{{ version.pk }}">
+            <button type="submit">Revert {{ version.changed_at|date:"d M H:i" }}</button>
+          </form>
+        {% empty %}<span class="muted">No saved versions</span>{% endfor %}
+      </td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="4">No rules yet.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

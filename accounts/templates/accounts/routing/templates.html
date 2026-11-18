@@ -1,0 +1,76 @@
+{% extends "accounts/base.html" %}
+{% block title %}Templates{% endblock %}
+{% block breadcrumb %}Templates{% endblock %}
+{% block content %}
+<h1>Templates</h1>
+<p>Image templates are HTML and CSS drawn at 1080 by 1350. Captions fill the event facts and stay within 2,200 characters.</p>
+
+{% for row in page_rows %}
+<div class="card">
+  <h2>{{ row.page.name }}</h2>
+  <p class="muted">{{ row.page.language }} · {{ row.page.timezone }} · geography {{ row.page.geography|join:", " }}</p>
+
+  {% if row.sample %}
+    <h3>Sample event preview</h3>
+    <p><strong>{{ row.sample.name }}</strong> — {{ row.sample.city }}</p>
+    <pre style="white-space:pre-wrap">{{ row.sample_caption }}</pre>
+  {% endif %}
+
+  <h3>Caption template (active version {{ row.active_caption.version|default:"none" }})</h3>
+  <form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="save">
+    <input type="hidden" name="page" value="{{ row.page.pk }}">
+    <input type="hidden" name="kind" value="caption">
+    <p><label>Body<br><textarea name="body" rows="6" cols="90">{{ row.active_caption.definition.body|default:"" }}</textarea></label></p>
+    <p><label>Alt text<br><textarea name="alt" rows="3" cols="90">{{ row.active_caption.definition.alt|default:"" }}</textarea></label></p>
+    <p><label>Hashtags (comma separated) <input name="hashtags" size="60" value="{{ row.active_caption.definition.hashtags|join:', ' }}"></label></p>
+    <button type="submit">Save caption template</button>
+  </form>
+
+  <h3>Image template (active version {{ row.active_image.version|default:"none" }})</h3>
+  <form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="save">
+    <input type="hidden" name="page" value="{{ row.page.pk }}">
+    <input type="hidden" name="kind" value="image">
+    <p><label>Eyebrow <input name="eyebrow" value="{{ row.active_image.definition.eyebrow|default:'' }}"></label>
+       <label>Accent <input name="accent" value="{{ row.active_image.definition.accent|default:'#38bdf8' }}"></label>
+       <label>Background <input name="background" value="{{ row.active_image.definition.background|default:'#0b1220' }}"></label></p>
+    <p><label>HTML<br><textarea name="html" rows="6" cols="90">{{ row.active_image.definition.html|default:"" }}</textarea></label></p>
+    <p><label>CSS<br><textarea name="css" rows="8" cols="90">{{ row.active_image.definition.css|default:"" }}</textarea></label></p>
+    <button type="submit">Save image template</button>
+  </form>
+
+  <h3>Version history</h3>
+  <ul>
+    {% for template in row.caption %}
+      <li>Caption v{{ template.version }}{% if template.is_active %} (active){% endif %} — {{ template.created_at|date:"d M Y H:i" }}
+        <form method="post" style="display:inline">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="revert">
+          <input type="hidden" name="template" value="{{ template.pk }}">
+          <input type="hidden" name="page" value="{{ row.page.pk }}">
+          <input type="hidden" name="kind" value="caption">
+          <button type="submit">Revert to this</button>
+        </form>
+      </li>
+    {% endfor %}
+    {% for template in row.image %}
+      <li>Image v{{ template.version }}{% if template.is_active %} (active){% endif %} — {{ template.created_at|date:"d M Y H:i" }}
+        <form method="post" style="display:inline">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="revert">
+          <input type="hidden" name="template" value="{{ template.pk }}">
+          <input type="hidden" name="page" value="{{ row.page.pk }}">
+          <input type="hidden" name="kind" value="image">
+          <button type="submit">Revert to this</button>
+        </form>
+      </li>
+    {% endfor %}
+  </ul>
+</div>
+{% empty %}
+<p>No pages are assigned to you yet.</p>
+{% endfor %}
+{% endblock %}
