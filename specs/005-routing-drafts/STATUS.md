@@ -42,15 +42,27 @@ with the owner; the accuracy figure is pending owner labels.
 - No crawling and no publishing occurred. The 53 legacy `InstagramPost` rows
   were not touched.
 
-## Accuracy
+## Accuracy (not accepted)
 
-`tests/fixtures/routing_sample.csv` holds 50 real India events with the agent's
-proposed labels. The accuracy test reports **4/5 = 80%** among auto-routed
-events. This is **pending owner labels** and is not marked as passed.
+Acceptance rule fixed before the owner-labelled rerun: at least **80% precision
+among auto-routed events**, measured on at least **30 owner-labelled auto-routed
+events**. The threshold must not be changed after seeing results.
+
+The 19 real Drafts are the current auto-routed population. They are exported for
+owner labelling to `tests/fixtures/routing_review.csv`, with blank `owner_label`
+and `reason` columns. No accuracy figure is recorded as passed, and the earlier
+4/5 result on proposed labels is **not evidence**.
+
+`tests/fixtures/routing_sample.csv` is a **smoke test only**, not the acceptance
+sample. See `tests/fixtures/README-routing-samples.md`.
+
+The current population is 19, short of the required 30. No settings were tuned
+and no Drafts were deleted; expansion options await owner approval.
 
 ## Owner decisions still open
 
-- Review/correct the labels in `tests/fixtures/routing_sample.csv`.
-- Supply branding (logo, colours, fonts) for the two placeholder pages; the
-  neutral templates can be edited on the Templates page.
+- Label the 19 rows in `tests/fixtures/routing_review.csv`.
+- Approve how to expand the labelled auto-routed sample from 19 to at least 30.
+- Supply branding for the two placeholder pages; see
+  `specs/005-routing-drafts/BRANDING-TODO.md`.
 - Supply Instagram handles and credentials only in a later spec.

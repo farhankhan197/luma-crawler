@@ -6,10 +6,11 @@
 - Other category slugs are seeded from the known Luma discover set. The owner
   can edit names, keywords and hashtags on the Categories page; no crawl was
   made to refresh them.
-- AC-005-09 is reported as pending owner labels, never as passed. The current
-  file scores 4/5 (80%) on the agent's proposed labels across five auto-routed
-  events; the owner must correct the labels before this can be treated as a
-  measured accuracy.
+- AC-005-09 is not accepted. `routing_sample.csv` is a smoke test only; its
+  4/5 result on proposed labels is not evidence. The acceptance rule, fixed
+  before the owner-labelled rerun, is at least 80% precision among auto-routed
+  events measured on at least 30 owner-labelled auto-routed events. The
+  acceptance sample for those labels is `tests/fixtures/routing_review.csv`.
 - Default routing weights and thresholds were tuned for the collected data,
   which currently has no Luma categories or tags: title 30, description 15,
   tag 10, Luma category 40, host history 20; routed at 60 and review at 30.
