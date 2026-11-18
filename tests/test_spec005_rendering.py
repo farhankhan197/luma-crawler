@@ -75,6 +75,13 @@ def test_caption_escapes_handles_from_template_values():
     assert "@nothandle" not in caption
 
 
+def test_caption_normalises_a_bare_slug_into_a_luma_link():
+    page, category, _, caption_template = make_page_and_category()
+    event = make_event(url="2o05q51x")
+    caption = rendering.render_caption(event, page, caption_template, category)
+    assert "https://lu.ma/2o05q51x" in caption
+
+
 def test_alt_text_uses_event_facts():
     page, category, _, caption_template = make_page_and_category()
     event = make_event()

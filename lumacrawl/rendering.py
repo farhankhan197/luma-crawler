@@ -53,9 +53,15 @@ def event_facts_for_text(event, page):
     if not host:
         host = "the host"
     if event.url:
-        link = event.url
+        link = event.url.strip()
+        if link.startswith(("http://", "https://")):
+            pass
+        elif event.slug:
+            link = f"https://lu.ma/{event.slug.strip()}"
+        else:
+            link = f"https://lu.ma/{link}"
     elif event.slug:
-        link = f"https://lu.ma/{event.slug}"
+        link = f"https://lu.ma/{event.slug.strip()}"
     else:
         link = "https://lu.ma"
     venue_line = f", {venue}" if venue and venue.lower() != city.lower() else ""
