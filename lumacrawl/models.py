@@ -759,12 +759,12 @@ class RoutingConfig(models.Model):
     RECURRING_CHOICES = [(RECURRING_FIRST, "First occurrence only"), (RECURRING_ALL, "Every occurrence")]
 
     weight_luma_category = models.PositiveIntegerField(default=40)
-    weight_title_keyword = models.PositiveIntegerField(default=20)
-    weight_description_keyword = models.PositiveIntegerField(default=10)
+    weight_title_keyword = models.PositiveIntegerField(default=30)
+    weight_description_keyword = models.PositiveIntegerField(default=15)
     weight_tag = models.PositiveIntegerField(default=10)
     weight_host_history = models.PositiveIntegerField(default=20)
-    threshold_routed = models.PositiveIntegerField(default=70)
-    threshold_review = models.PositiveIntegerField(default=40)
+    threshold_routed = models.PositiveIntegerField(default=60)
+    threshold_review = models.PositiveIntegerField(default=30)
     max_pages_per_event = models.PositiveIntegerField(default=2)
     recurring_policy = models.CharField(max_length=10, choices=RECURRING_CHOICES, default=RECURRING_FIRST)
     updated_at = models.DateTimeField(auto_now=True)
