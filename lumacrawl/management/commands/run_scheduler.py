@@ -4,6 +4,7 @@ import time
 
 from django.core.management.base import BaseCommand, CommandError
 
+from lumacrawl.practice_publisher import publish_due_posts
 from lumacrawl.run_control import scheduler_tick
 
 
@@ -20,8 +21,9 @@ class Command(BaseCommand):
             raise CommandError("--interval must be at least one second.")
         while True:
             actions = scheduler_tick()
+            published = publish_due_posts()
             self.stdout.write(
-                f"Scheduler heartbeat recorded; actions this tick: {len(actions)}."
+                f"Scheduler heartbeat recorded; actions: {len(actions)}; published: {len(published)}."
             )
             if options["once"]:
                 return

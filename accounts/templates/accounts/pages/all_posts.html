@@ -1,0 +1,119 @@
+{% extends "accounts/base.html" %}
+
+{% block title %}All Posts {% if page %}· {{ page.name }}{% endif %} · Platform{% endblock %}
+{% block breadcrumb %}
+  {% if page %}
+    <a href="{% url 'accounts:pages_list' %}">Pages</a> / <a href="{% url 'accounts:page_overview' slug=page.slug %}">{{ page.name }}</a> / All Posts
+  {% else %}
+    <a href="{% url 'accounts:pages_list' %}">Pages</a> / All Posts
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="all-posts-container">
+  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
+    <h1>All Posts {% if page %}<span style="color: #64748b; font-size: 1.25rem;">({{ page.name }})</span>{% endif %}</h1>
+    {% if page %}
+      <a href="{% url 'accounts:review_queue' %}?page={{ page.id }}" style="padding: .4rem .8rem; background: #2563eb; color: white; border-radius: .25rem; text-decoration: none; font-weight: 500;">Go to Review Queue</a>
+    {% endif %}
+  </div>
+
+  <!-- Filters & Search Form -->
+  <form method="get" style="display: flex; gap: 1rem; align-items: center; margin-bottom: 1.5rem; background: #f8fafc; padding: 1rem; border-radius: .5rem; border: 1px solid #e2e8f0;">
+    <div style="display: flex; align-items: center; gap: .5rem;">
+      <label for="state-filter" style="font-weight: 600; font-size: .85rem;">State:</label>
+      <select name="state" id="state-filter" onchange="this.form.submit()" style="padding: .4rem; border: 1px solid #cbd5e1; border-radius: .25rem;">
+        <option value="">All states</option>
+        {% for s_val, s_label in states %}
+          <option value="{{ s_val }}" {% if selected_state == s_val %}selected{% endif %}>{{ s_label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div style="display: flex; align-items: center; gap: .5rem; flex: 1;">
+      <label for="search-input" style="font-weight: 600; font-size: .85rem;">Search:</label>
+      <input type="text" name="q" id="search-input" value="{{ search }}" placeholder="Search captions, events..." style="flex: 1; padding: .4rem .6rem; border: 1px solid #cbd5e1; border-radius: .25rem;">
+      <button type="submit" style="padding: .4rem .8rem; background: #334155; color: white; border: none; border-radius: .25rem; cursor: pointer;">Search</button>
+      {% if search or selected_state %}
+        <a href="{% if page %}{% url 'accounts:page_all_posts' slug=page.slug %}{% else %}{% url 'accounts:all_posts' %}{% endif %}" style="font-size: .85rem; color: #64748b; text-decoration: none;">Clear</a>
+      {% endif %}
+    </div>
+  </form>
+
+  <!-- Posts Table -->
+  <div style="background: white; border: 1px solid #e2e8f0; border-radius: .5rem; overflow: hidden;">
+    <table style="width: 100%; border-collapse: collapse; font-size: .9rem;">
+      <thead>
+        <tr style="background: #f8fafc; border-bottom: 1px solid #e2e8f0; text-align: left;">
+          <th style="padding: .75rem 1rem;">ID</th>
+          {% if not page %}<th style="padding: .75rem 1rem;">Page</th>{% endif %}
+          <th style="padding: .75rem 1rem;">Event / Caption</th>
+          <th style="padding: .75rem 1rem;">State</th>
+          <th style="padding: .75rem 1rem;">Scheduled / Time</th>
+          <th style="padding: .75rem 1rem;">Updated</th>
+          <th style="padding: .75rem 1rem;">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for post in page_obj %}
+          <tr style="border-bottom: 1px solid #f1f5f9;">
+            <td style="padding: .75rem 1rem; color: #64748b;">#{{ post.id }}</td>
+            {% if not page %}
+              <td style="padding: .75rem 1rem;">
+                <a href="{% url 'accounts:page_overview' slug=post.page.slug %}" style="text-decoration: none; color: #2563eb; font-weight: 500;">{{ post.page.name }}</a>
+              </td>
+            {% endif %}
+            <td style="padding: .75rem 1rem;">
+              <strong>{{ post.event.name|default:"(No event)" }}</strong>
+              {% if post.legacy %}<span style="background: #f1f5f9; font-size: .75rem; padding: .1rem .4rem; border-radius: .25rem; margin-left: .25rem;">Legacy</span>{% endif %}
+              <div style="color: #64748b; font-size: .8rem; max-width: 400px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                {{ post.caption|truncatechars:100 }}
+              </div>
+            </td>
+            <td style="padding: .75rem 1rem;">
+              <span style="display: inline-block; padding: .2rem .5rem; border-radius: .25rem; font-size: .75rem; font-weight: 700; text-transform: uppercase;
+                {% if post.state == 'approved' %}background: #dcfce7; color: #15803d;
+                {% elif post.state == 'scheduled' %}background: #dbeafe; color: #1d4ed8;
+                {% elif post.state == 'practice_published' %}background: #e0e7ff; color: #4338ca;
+                {% elif post.state == 'rejected' %}background: #fee2e2; color: #b91c1c;
+                {% elif post.state == 'held' %}background: #ffedd5; color: #c2410c;
+                {% elif post.state == 'expired' %}background: #f1f5f9; color: #64748b;
+                {% else %}background: #f3f4f6; color: #374151;{% endif %}">
+                {{ post.get_state_display }}
+              </span>
+            </td>
+            <td style="padding: .75rem 1rem; color: #64748b; font-size: .85rem;">
+              {% if post.scheduled_for %}
+                {{ post.scheduled_for|date:"d M Y H:i" }}
+              {% else %}
+                —
+              {% endif %}
+            </td>
+            <td style="padding: .75rem 1rem; color: #64748b; font-size: .85rem;">{{ post.updated_at|date:"d M H:i" }}</td>
+            <td style="padding: .75rem 1rem;">
+              <a href="{% url 'accounts:post_detail' post_id=post.id %}" style="color: #2563eb; text-decoration: none; font-weight: 500;">View →</a>
+            </td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="7" style="padding: 2rem; text-align: center; color: #64748b;">No posts found.</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Pagination -->
+  {% if page_obj.has_other_pages %}
+    <div style="display: flex; justify-content: center; gap: .5rem; margin-top: 1.5rem;">
+      {% if page_obj.has_previous %}
+        <a href="?p={{ page_obj.previous_page_number }}{% if selected_state %}&state={{ selected_state }}{% endif %}{% if search %}&q={{ search }}{% endif %}" style="padding: .4rem .8rem; background: white; border: 1px solid #cbd5e1; border-radius: .25rem; text-decoration: none; color: #334155;">Previous</a>
+      {% endif %}
+      <span style="padding: .4rem .8rem; color: #64748b;">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+      {% if page_obj.has_next %}
+        <a href="?p={{ page_obj.next_page_number }}{% if selected_state %}&state={{ selected_state }}{% endif %}{% if search %}&q={{ search }}{% endif %}" style="padding: .4rem .8rem; background: white; border: 1px solid #cbd5e1; border-radius: .25rem; text-decoration: none; color: #334155;">Next</a>
+      {% endif %}
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

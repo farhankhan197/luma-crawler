@@ -7,6 +7,9 @@ from accounts import scraper_proxy_views
 from accounts import data_views
 from accounts import quality_views
 from accounts import routing_views
+from accounts import post_views
+from accounts import page_mgmt_views
+
 
 app_name = "accounts"
 
@@ -45,4 +48,20 @@ urlpatterns = [
     path("routing/rules/", routing_views.routing_rules, name="routing_rules"),
     path("routing/templates/", routing_views.templates, name="routing_templates"),
     path("routing/blocklists/", routing_views.blocklists, name="blocklists"),
+    path("posts/review/", post_views.review_queue, name="review_queue"),
+    path("posts/<int:post_id>/", post_views.post_detail, name="post_detail"),
+    path("posts/<int:post_id>/action/", post_views.post_action, name="post_action"),
+    path("posts/bulk-approve/", post_views.bulk_approve, name="bulk_approve"),
+    path("posts/undo-bulk/<int:log_id>/", post_views.undo_bulk, name="undo_bulk"),
+    path("routing/suggestions/apply/", post_views.apply_rejection_suggestion, name="apply_rejection_suggestion"),
+    path("pages/", page_mgmt_views.pages_list, name="pages_list"),
+    path("pages/emergency-stop/", page_mgmt_views.toggle_emergency_stop_view, name="emergency_stop_global"),
+    path("pages/<slug:slug>/", page_mgmt_views.page_overview, name="page_overview"),
+    path("pages/<slug:slug>/emergency-stop/", page_mgmt_views.toggle_emergency_stop_view, name="page_emergency_stop"),
+    path("pages/<slug:slug>/posts/", page_mgmt_views.all_posts, name="page_all_posts"),
+    path("pages/<slug:slug>/calendar/", page_mgmt_views.page_calendar, name="page_calendar_detail"),
+    path("pages/<slug:slug>/schedule-limits/", page_mgmt_views.page_schedule_limits, name="page_schedule_limits"),
+    path("pages/<slug:slug>/team/", page_mgmt_views.page_team, name="page_team"),
+    path("posts/", page_mgmt_views.all_posts, name="all_posts"),
+    path("calendar/", page_mgmt_views.page_calendar, name="calendar"),
 ]

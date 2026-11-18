@@ -1,0 +1,146 @@
+{% extends "accounts/base.html" %}
+
+{% block title %}{{ page.name }} · Page Overview{% endblock %}
+{% block breadcrumb %}<a href="{% url 'accounts:pages_list' %}">Pages</a> / {{ page.name }}{% endblock %}
+
+{% block content %}
+<div class="page-overview-container">
+  <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0; padding-bottom: 1rem; margin-bottom: 1.5rem;">
+    <div>
+      <h1 style="margin: 0 0 .25rem 0;">{{ page.name }}</h1>
+      <span style="color: #64748b;">@{{ page.username|default:page.slug }}</span>
+      <span style="margin-left: .5rem; background: #f1f5f9; padding: .2rem .5rem; border-radius: .25rem; font-size: .8rem; font-weight: 600; text-transform: uppercase;">
+        Mode: {{ page.account_type|default:"practice" }}
+      </span>
+      {% if active_stop %}
+        <span style="margin-left: .5rem; background: #fee2e2; color: #b91c1c; padding: .2rem .5rem; border-radius: .25rem; font-size: .8rem; font-weight: 700;">
+          EMERGENCY STOP ({{ active_stop.scope }})
+        </span>
+      {% endif %}
+    </div>
+
+    <div style="display: flex; gap: .5rem;">
+      <a href="{% url 'accounts:review_queue' %}?page={{ page.id }}" class="btn" style="background: #2563eb; color: white; padding: .5rem 1rem; text-decoration: none; border-radius: .25rem; font-weight: 600;">Review Queue</a>
+      <a href="{% url 'accounts:page_calendar_detail' slug=page.slug %}" class="btn" style="background: #f1f5f9; color: #334155; padding: .5rem 1rem; text-decoration: none; border-radius: .25rem; font-weight: 600;">Calendar</a>
+      <a href="{% url 'accounts:page_all_posts' slug=page.slug %}" class="btn" style="background: #f1f5f9; color: #334155; padding: .5rem 1rem; text-decoration: none; border-radius: .25rem; font-weight: 600;">All Posts</a>
+      {% if can_manage %}
+        <a href="{% url 'accounts:page_schedule_limits' slug=page.slug %}" class="btn" style="background: #f1f5f9; color: #334155; padding: .5rem 1rem; text-decoration: none; border-radius: .25rem; font-weight: 600;">Schedule Limits</a>
+        <a href="{% url 'accounts:page_team' slug=page.slug %}" class="btn" style="background: #f1f5f9; color: #334155; padding: .5rem 1rem; text-decoration: none; border-radius: .25rem; font-weight: 600;">Team</a>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Emergency Stop Section -->
+  <div style="background: {% if active_stop %}#fff1f2{% else %}#f8fafc{% endif %}; border: 1px solid {% if active_stop %}#fda4af{% else %}#e2e8f0{% endif %}; border-radius: .5rem; padding: 1rem; margin-bottom: 1.5rem;">
+    <h3 style="margin-top: 0; color: {% if active_stop %}#9f1239{% else %}#1e293b{% endif %};">Page Emergency Stop</h3>
+    {% if active_stop %}
+      <p style="color: #881337; margin-bottom: .75rem;">
+        <strong>Active Stop:</strong> Activated by {{ active_stop.activated_by.username }} at {{ active_stop.activated_at|date:"d M Y H:i" }}.
+        <br>Reason: {{ active_stop.reason|default:"None provided" }}
+      </p>
+      {% if can_manage %}
+        <form method="post" action="{% url 'accounts:page_emergency_stop' slug=page.slug %}">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="clear">
+          <input type="hidden" name="stop_id" value="{{ active_stop.id }}">
+          <button type="submit" style="background: #10b981; color: white; padding: .4rem .8rem; border: none; border-radius: .25rem; cursor: pointer; font-weight: 600;">
+            Clear Emergency Stop
+          </button>
+        </form>
+      {% endif %}
+    {% else %}
+      <p style="font-size: .9rem; color: #64748b; margin-bottom: .75rem;">
+        Halts all publishing and slot assignment for this page immediately.
+      </p>
+      {% if can_manage %}
+        <form method="post" action="{% url 'accounts:page_emergency_stop' slug=page.slug %}" style="display: flex; gap: .5rem; max-width: 600px;">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="activate">
+          <input type="text" name="reason" placeholder="Reason for page stop..." required style="flex: 1; padding: .4rem .6rem; border: 1px solid #cbd5e1; border-radius: .25rem;">
+          <button type="submit" style="background: #ef4444; color: white; padding: .4rem .8rem; border: none; border-radius: .25rem; cursor: pointer; font-weight: 600;">
+            Halt Publishing
+          </button>
+        </form>
+      {% endif %}
+    {% endif %}
+  </div>
+
+  <!-- Post Counts Grid -->
+  <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin-bottom: 2rem;">
+    <div style="background: white; border: 1px solid #e2e8f0; border-radius: .5rem; padding: 1rem; text-align: center;">
+      <div style="font-size: 1.75rem; font-weight: 700;">{{ counts.draft }}</div>
+      <div style="color: #64748b; font-size: .9rem;">Drafts</div>
+    </div>
+    <div style="background: white; border: 1px solid #e2e8f0; border-radius: .5rem; padding: 1rem; text-align: center;">
+      <div style="font-size: 1.75rem; font-weight: 700; color: #d97706;">{{ counts.in_review }}</div>
+      <div style="color: #64748b; font-size: .9rem;">In Review</div>
+    </div>
+    <div style="background: white; border: 1px solid #e2e8f0; border-radius: .5rem; padding: 1rem; text-align: center;">
+      <div style="font-size: 1.75rem; font-weight: 700; color: #2563eb;">{{ counts.scheduled }}</div>
+      <div style="color: #64748b; font-size: .9rem;">Scheduled</div>
+    </div>
+    <div style="background: white; border: 1px solid #e2e8f0; border-radius: .5rem; padding: 1rem; text-align: center;">
+      <div style="font-size: 1.75rem; font-weight: 700; color: #16a34a;">{{ counts.published }}</div>
+      <div style="color: #64748b; font-size: .9rem;">Practice Published</div>
+    </div>
+  </div>
+
+  <!-- Settings & Rules Summary -->
+  <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 2rem;">
+    <div style="background: white; border: 1px solid #e2e8f0; border-radius: .5rem; padding: 1.25rem;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+        <h3 style="margin: 0;">Schedule Rules & Constraints</h3>
+        {% if can_manage %}
+          <a href="{% url 'accounts:page_schedule_limits' slug=page.slug %}" style="font-size: .85rem; color: #2563eb; text-decoration: none;">Edit limits →</a>
+        {% endif %}
+      </div>
+      <ul style="list-style: none; padding: 0; margin: 0; font-size: .95rem; line-height: 1.8;">
+        <li>Daily cap: <strong>{{ page.daily_cap }} posts / day</strong></li>
+        <li>Minimum gap between posts: <strong>{{ page.min_gap_minutes }} minutes</strong></li>
+        <li>Lead time window: <strong>{{ page.lead_min_days }} to {{ page.lead_max_days }} days</strong></li>
+        <li>Publishing windows: <code>{{ page.windows }}</code></li>
+        <li>Requires two distinct approvals: <strong>{% if page.require_two_approvals %}Yes{% else %}No{% endif %}</strong></li>
+        <li>Requires different person from editor: <strong>{% if page.require_different_editor %}Yes{% else %}No{% endif %}</strong></li>
+      </ul>
+    </div>
+
+    <div style="background: white; border: 1px solid #e2e8f0; border-radius: .5rem; padding: 1.25rem;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+        <h3 style="margin: 0;">Active Exclusion / Routing Rules</h3>
+        <a href="{% url 'accounts:routing_rules' %}" style="font-size: .85rem; color: #2563eb; text-decoration: none;">Manage rules →</a>
+      </div>
+      {% if rules %}
+        <ul style="list-style: none; padding: 0; margin: 0; font-size: .9rem;">
+          {% for r in rules %}
+            <li style="padding: .4rem 0; border-bottom: 1px solid #f1f5f9;">
+              <strong>{{ r.name }}</strong>: <code>{{ r.conditions }}</code>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p style="color: #64748b; font-size: .9rem;">No custom exclusion rules active for this page.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Team Members -->
+  <div style="background: white; border: 1px solid #e2e8f0; border-radius: .5rem; padding: 1.25rem;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+      <h3 style="margin: 0;">Team ({{ memberships.count }})</h3>
+      {% if can_manage %}
+        <a href="{% url 'accounts:page_team' slug=page.slug %}" style="font-size: .85rem; color: #2563eb; text-decoration: none;">Manage team →</a>
+      {% endif %}
+    </div>
+    <div style="display: flex; flex-wrap: wrap; gap: .75rem;">
+      {% for m in memberships %}
+        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: .25rem; padding: .4rem .75rem; font-size: .85rem;">
+          <strong>{{ m.user.username }}</strong>
+          <span style="color: #64748b; margin-left: .25rem;">({{ m.get_role_display }})</span>
+        </div>
+      {% empty %}
+        <p style="color: #64748b; font-size: .9rem;">No members assigned to this page.</p>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

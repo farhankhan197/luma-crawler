@@ -1,0 +1,63 @@
+{% extends "accounts/base.html" %}
+
+{% block title %}Calendar {% if page %}· {{ page.name }}{% endif %} · Platform{% endblock %}
+{% block breadcrumb %}
+  {% if page %}
+    <a href="{% url 'accounts:pages_list' %}">Pages</a> / <a href="{% url 'accounts:page_overview' slug=page.slug %}">{{ page.name }}</a> / Calendar
+  {% else %}
+    <a href="{% url 'accounts:pages_list' %}">Pages</a> / Calendar
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="calendar-container">
+  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
+    <h1>Publishing Calendar {% if page %}<span style="color: #64748b; font-size: 1.25rem;">({{ page.name }})</span>{% endif %}</h1>
+    {% if page %}
+      <a href="{% url 'accounts:page_schedule_limits' slug=page.slug %}" style="padding: .4rem .8rem; background: #f1f5f9; color: #334155; border-radius: .25rem; text-decoration: none; font-weight: 500;">Edit Schedule Limits</a>
+    {% endif %}
+  </div>
+
+  <p style="color: #64748b; margin-bottom: 1.5rem;">
+    View upcoming scheduled posts and free slots. You can manually adjust the scheduled time for any post.
+  </p>
+
+  <div style="display: grid; gap: 1rem;">
+    {% for post in scheduled_posts %}
+      <div style="background: white; border: 1px solid #e2e8f0; border-radius: .5rem; padding: 1.25rem; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 1px 2px rgba(0,0,0,0.05);">
+        <div>
+          <div style="font-size: .85rem; color: #2563eb; font-weight: 700; margin-bottom: .25rem;">
+            📅 {{ post.scheduled_for|date:"l, d M Y · H:i" }} IST
+          </div>
+          <h3 style="margin: 0 0 .25rem 0;">
+            <a href="{% url 'accounts:post_detail' post_id=post.id %}" style="color: #1e293b; text-decoration: none;">
+              {{ post.event.name|default:"Scheduled Post" }}
+            </a>
+          </h3>
+          <p style="margin: 0; color: #64748b; font-size: .85rem;">
+            Page: <strong>{{ post.page.name }}</strong> | City: {{ post.event.city|default:"India" }}
+          </p>
+        </div>
+
+        <!-- Reschedule Form -->
+        <form method="post" style="display: flex; gap: .5rem; align-items: center;">
+          {% csrf_token %}
+          <input type="hidden" name="post_id" value="{{ post.id }}">
+          <input type="datetime-local" name="scheduled_for" value="{{ post.scheduled_for|date:'Y-m-d\TH:i' }}" style="padding: .4rem .6rem; border: 1px solid #cbd5e1; border-radius: .25rem; font-size: .85rem;">
+          <button type="submit" style="padding: .4rem .8rem; background: #334155; color: white; border: none; border-radius: .25rem; cursor: pointer; font-size: .85rem; font-weight: 500;">
+            Reschedule
+          </button>
+          <a href="{% url 'accounts:post_detail' post_id=post.id %}" style="padding: .4rem .8rem; background: #f1f5f9; color: #334155; border-radius: .25rem; text-decoration: none; font-size: .85rem;">
+            Details
+          </a>
+        </form>
+      </div>
+    {% empty %}
+      <div style="background: white; border: 1px solid #e2e8f0; border-radius: .5rem; padding: 3rem; text-align: center; color: #64748b;">
+        <p style="font-size: 1.1rem; margin-bottom: .5rem;">No scheduled posts found.</p>
+        <p style="font-size: .9rem;">Approve posts from the <a href="{% url 'accounts:review_queue' %}" style="color: #2563eb;">Review queue</a> to place them on the calendar.</p>
+      </div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

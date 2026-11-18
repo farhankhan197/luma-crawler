@@ -1,0 +1,83 @@
+{% extends "accounts/base.html" %}
+
+{% block title %}Schedule & Limits · {{ page.name }} · Platform{% endblock %}
+{% block breadcrumb %}<a href="{% url 'accounts:pages_list' %}">Pages</a> / <a href="{% url 'accounts:page_overview' slug=page.slug %}">{{ page.name }}</a> / Schedule Limits{% endblock %}
+
+{% block content %}
+<div class="schedule-limits-container" style="max-width: 700px; margin: 0 auto;">
+  <h1>Schedule & Publishing Limits</h1>
+  <p style="color: #64748b; margin-bottom: 1.5rem;">
+    Configure automated scheduling caps, interval constraints, and approval requirements for <strong>{{ page.name }}</strong>.
+  </p>
+
+  {% if errors %}
+    <div style="background: #fee2e2; border: 1px solid #f87171; color: #991b1b; padding: 1rem; border-radius: .5rem; margin-bottom: 1.5rem;">
+      <ul style="margin: 0; padding-left: 1.25rem;">
+        {% for err in errors %}
+          <li>{{ err }}</li>
+        {% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+
+  <form method="post" style="background: white; border: 1px solid #e2e8f0; border-radius: .5rem; padding: 1.5rem; display: grid; gap: 1.25rem;">
+    {% csrf_token %}
+
+    <div>
+      <label for="account_type" style="display: block; font-weight: 600; margin-bottom: .25rem;">Page Mode:</label>
+      <select name="account_type" id="account_type" style="width: 100%; padding: .5rem; border: 1px solid #cbd5e1; border-radius: .25rem;">
+        <option value="practice" {% if page.account_type == 'practice' or not page.account_type %}selected{% endif %}>Practice (Dry-run, zero network calls)</option>
+        <option value="live" {% if page.account_type == 'live' %}selected{% endif %}>Live (Requires ALLOW_LIVE_MODE=True)</option>
+      </select>
+      <span style="font-size: .8rem; color: #64748b;">Note: Live mode is blocked in Spec 006 by ALLOW_LIVE_MODE setting.</span>
+    </div>
+
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+      <div>
+        <label for="daily_cap" style="display: block; font-weight: 600; margin-bottom: .25rem;">Daily Cap (posts/day):</label>
+        <input type="number" name="daily_cap" id="daily_cap" value="{{ page.daily_cap }}" min="1" max="10" required style="width: 100%; padding: .5rem; border: 1px solid #cbd5e1; border-radius: .25rem;">
+      </div>
+      <div>
+        <label for="min_gap_minutes" style="display: block; font-weight: 600; margin-bottom: .25rem;">Minimum Gap (minutes):</label>
+        <input type="number" name="min_gap_minutes" id="min_gap_minutes" value="{{ page.min_gap_minutes }}" min="30" max="720" required style="width: 100%; padding: .5rem; border: 1px solid #cbd5e1; border-radius: .25rem;">
+      </div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+      <div>
+        <label for="lead_min_days" style="display: block; font-weight: 600; margin-bottom: .25rem;">Min Lead Time (days before event):</label>
+        <input type="number" name="lead_min_days" id="lead_min_days" value="{{ page.lead_min_days }}" min="0" max="30" required style="width: 100%; padding: .5rem; border: 1px solid #cbd5e1; border-radius: .25rem;">
+      </div>
+      <div>
+        <label for="lead_max_days" style="display: block; font-weight: 600; margin-bottom: .25rem;">Max Lead Time (days before event):</label>
+        <input type="number" name="lead_max_days" id="lead_max_days" value="{{ page.lead_max_days }}" min="1" max="60" required style="width: 100%; padding: .5rem; border: 1px solid #cbd5e1; border-radius: .25rem;">
+      </div>
+    </div>
+
+    <div>
+      <label for="windows" style="display: block; font-weight: 600; margin-bottom: .25rem;">Publishing Windows (JSON format):</label>
+      <input type="text" name="windows" id="windows" value="{{ windows_json }}" style="width: 100%; padding: .5rem; border: 1px solid #cbd5e1; border-radius: .25rem; font-family: monospace;">
+      <span style="font-size: .8rem; color: #64748b;">Example: [["09:00", "13:00"], ["17:00", "21:00"]]</span>
+    </div>
+
+    <div style="border-top: 1px solid #e2e8f0; padding-top: 1rem;">
+      <h3 style="margin-top: 0; font-size: 1rem;">Approval Rules</h3>
+      <div style="display: grid; gap: .75rem;">
+        <label style="display: flex; align-items: center; gap: .5rem; cursor: pointer;">
+          <input type="checkbox" name="require_two_approvals" {% if page.require_two_approvals %}checked{% endif %}>
+          <span><strong>Require two distinct approvals</strong> (requires at least 2 approvers on page team)</span>
+        </label>
+        <label style="display: flex; align-items: center; gap: .5rem; cursor: pointer;">
+          <input type="checkbox" name="require_different_editor" {% if page.require_different_editor %}checked{% endif %}>
+          <span><strong>Require different person from editor</strong> (editor cannot approve their own edits)</span>
+        </label>
+      </div>
+    </div>
+
+    <div style="display: flex; justify-content: flex-end; gap: .75rem; border-top: 1px solid #e2e8f0; padding-top: 1rem;">
+      <a href="{% url 'accounts:page_overview' slug=page.slug %}" style="padding: .5rem 1rem; background: #f1f5f9; color: #334155; border-radius: .25rem; text-decoration: none;">Cancel</a>
+      <button type="submit" style="padding: .5rem 1.25rem; background: #2563eb; color: white; border: none; border-radius: .25rem; font-weight: 600; cursor: pointer;">Save & Re-plan</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

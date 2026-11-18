@@ -938,3 +938,117 @@ class Post(models.Model):
 
     def __str__(self):
         return f"{self.page} — {self.event or 'roundup'} [{self.state}]"
+
+
+# ---------------------------------------------------------------------------
+# Spec 006 — Post approvals, comments, logs, notifications, emergency stop
+# ---------------------------------------------------------------------------
+class PostApproval(models.Model):
+    """Stores individual approval votes (supports two-approvals)."""
+    post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name="approvals")
+    approver = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    approved_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["post", "approver"], name="uniq_post_approval_per_approver"),
+        ]
+        ordering = ["approved_at"]
+
+    def __str__(self):
+        return f"{self.post_id} approved by {self.approver_id}"
+
+
+class PostComment(models.Model):
+    """Reviewer comments on a post."""
+    post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name="comments")
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    body = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]
+
+    def __str__(self):
+        return f"Comment by {self.author_id} on {self.post_id}"
+
+
+class PracticePublishLog(models.Model):
+    """Append-only record of what a practice publish would have sent."""
+    post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name="practice_logs")
+    payload = models.JSONField(default=dict)
+    published_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-published_at"]
+
+    def __str__(self):
+        return f"Practice log for {self.post_id} at {self.published_at}"
+
+
+class Notification(models.Model):
+    """In-app notification for a user."""
+    KIND_HELD = "held"
+    KIND_FAILED = "failed"
+    KIND_DIGEST = "digest"
+    KIND_EMERGENCY_STOP = "emergency_stop"
+    KIND_APPROVER_DROP = "approver_drop"
+    KIND_CHOICES = [
+        (KIND_HELD, "Held"),
+        (KIND_FAILED, "Failed"),
+        (KIND_DIGEST, "Daily digest"),
+        (KIND_EMERGENCY_STOP, "Emergency stop"),
+        (KIND_APPROVER_DROP, "Approver count drop"),
+    ]
+
+    recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notifications")
+    kind = models.CharField(max_length=30, choices=KIND_CHOICES)
+    page = models.ForeignKey("accounts.InstagramPage", null=True, blank=True, on_delete=models.SET_NULL)
+    post = models.ForeignKey(Post, null=True, blank=True, on_delete=models.SET_NULL)
+    body = models.TextField(blank=True)
+    read_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"Notification({self.kind}) to {self.recipient_id}"
+
+
+class EmergencyStop(models.Model):
+    """Global or per-page emergency stop record."""
+    SCOPE_GLOBAL = "global"
+    SCOPE_PAGE = "page"
+    SCOPE_CHOICES = [(SCOPE_GLOBAL, "Global"), (SCOPE_PAGE, "Page")]
+
+    scope = models.CharField(max_length=10, choices=SCOPE_CHOICES)
+    page = models.ForeignKey("accounts.InstagramPage", null=True, blank=True, on_delete=models.CASCADE)
+    activated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="emergency_stops_activated"
+    )
+    activated_at = models.DateTimeField(auto_now_add=True)
+    cleared_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="emergency_stops_cleared"
+    )
+    cleared_at = models.DateTimeField(null=True, blank=True)
+    reason = models.TextField(blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["scope"],
+                condition=models.Q(cleared_at__isnull=True, scope="global"),
+                name="uniq_active_global_stop",
+            ),
+            models.UniqueConstraint(
+                fields=["scope", "page"],
+                condition=models.Q(cleared_at__isnull=True, scope="page"),
+                name="uniq_active_page_stop",
+            ),
+        ]
+        ordering = ["-activated_at"]
+
+    def __str__(self):
+        return f"EmergencyStop({self.scope}, page={self.page_id}, active={self.cleared_at is None})"
+

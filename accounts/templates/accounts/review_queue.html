@@ -1,0 +1,267 @@
+{% extends "accounts/base.html" %}
+
+{% block title %}Review queue — Luma platform{% endblock %}
+
+{% block content %}
+<div class="breadcrumb">Workspace / Review queue</div>
+
+<h1>Review queue ({{ total_count }} in review)</h1>
+
+{% if can_undo %}
+<div class="card" style="background: #fff8e1; border-left: 4px solid #ffb300; display: flex; justify-content: space-between; align-items: center;">
+  <div>
+    <strong>Recent bulk action detected.</strong> You can undo this action within 10 minutes of execution.
+  </div>
+  <form method="post" action="{% url 'accounts:undo_bulk' undo_log_id %}">
+    {% csrf_token %}
+    <button type="submit" style="background: #ffb300; color: #17233b; margin: 0;">Undo bulk approve</button>
+  </form>
+</div>
+{% endif %}
+
+{% if suggestions %}
+<div class="card" style="background: #e8f5e9; border-left: 4px solid #2e7d32;">
+  <h3>💡 Rejection pattern detected</h3>
+  {% for s in suggestions %}
+  <div style="display: flex; justify-content: space-between; align-items: center; margin-top: .5rem; padding: .5rem 0; border-top: 1px solid #c8e6c9;">
+    <div>
+      <strong>{{ s.reason_summary }}</strong>
+      <div style="font-size: .85rem; color: #555;">Propose rule: <code>{{ s.proposed_rule_name }}</code></div>
+    </div>
+    <form method="post" action="{% url 'accounts:apply_rejection_suggestion' %}" style="margin: 0;">
+      {% csrf_token %}
+      <input type="hidden" name="page_id" value="{{ target_page.pk }}">
+      <input type="hidden" name="keyword" value="{{ s.keyword }}">
+      <button type="submit" style="background: #2e7d32; color: white; margin: 0; padding: .4rem .8rem;">Apply rule</button>
+    </form>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<!-- Filters & Mode Selector -->
+<div class="card">
+  <form method="get" style="display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-end;">
+    <div>
+      <label for="f-page">Page</label>
+      <select name="page" id="f-page">
+        <option value="">All pages</option>
+        {% for p in pages %}
+        <option value="{{ p.pk }}" {% if selected_page == p.pk|stringformat:"s" %}selected{% endif %}>{{ p.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="f-city">City</label>
+      <input type="text" name="city" id="f-city" value="{{ city }}" placeholder="e.g. Bengaluru">
+    </div>
+    <div>
+      <label for="f-category">Category</label>
+      <input type="text" name="category" id="f-category" value="{{ category }}" placeholder="e.g. tech">
+    </div>
+    <div>
+      <label for="f-mode">Mode</label>
+      <select name="mode" id="f-mode">
+        <option value="list" {% if mode != "one-by-one" %}selected{% endif %}>List view</option>
+        <option value="one-by-one" {% if mode == "one-by-one" %}selected{% endif %}>One-by-one mode</option>
+      </select>
+    </div>
+    <div>
+      <button type="submit" style="margin-top: 0;">Filter</button>
+    </div>
+  </form>
+</div>
+
+{% if mode == "one-by-one" and current_post %}
+<!-- One-by-one Review Card with Keyboard & Touch Support -->
+<div class="card" id="swipe-card" style="max-width: 32rem; margin: 1rem auto; text-align: center; border: 1px solid #d9deea; border-radius: .75rem; padding: 1.5rem;">
+  <div style="font-size: .9rem; color: #56647e; margin-bottom: 1rem; display: flex; justify-content: space-between;">
+    <span>Post {{ current_index|add:1 }} of {{ total_count }}</span>
+    <span>Page: <strong>{{ current_post.page.name }}</strong></span>
+  </div>
+
+  {% if current_post.image_url %}
+  <div style="width: 100%; aspect-ratio: 1/1; background: #eee; border-radius: .5rem; overflow: hidden; margin-bottom: 1rem;">
+    <img src="{{ current_post.image_url }}" alt="{{ current_post.alt_text|default:'Post image' }}" style="width: 100%; height: 100%; object-fit: cover;">
+  </div>
+  {% endif %}
+
+  <h3>{{ current_post.event.name|default:"Untitled Event" }}</h3>
+  <p style="color: #56647e; font-size: .9rem;">
+    📅 {{ current_post.event.start_at|date:"M d, Y H:i" }} | 📍 {{ current_post.event.city|default:current_post.event.venue_name|default:"India" }}
+  </p>
+
+  <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: .5rem; padding: .75rem; text-align: left; font-size: .9rem; margin-bottom: 1.25rem;">
+    <strong>Caption:</strong><br>
+    {{ current_post.caption|linebreaksbr }}
+  </div>
+
+  <div style="font-size: .8rem; color: #718096; margin-bottom: 1rem;">
+    ⌨️ Keys: <kbd>A</kbd> Approve &nbsp;|&nbsp; <kbd>R</kbd> Reject &nbsp;|&nbsp; <kbd>E</kbd> Edit &nbsp;|&nbsp; 👈 Swipe Left (Reject) &nbsp;|&nbsp; 👉 Swipe Right (Approve)
+  </div>
+
+  <div style="display: flex; gap: .75rem; justify-content: center; align-items: center;">
+    <form method="post" action="{% url 'accounts:post_action' current_post.pk %}" id="form-approve" style="margin: 0;">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="approve">
+      <input type="hidden" name="next" value="{% url 'accounts:review_queue' %}?page={{ selected_page }}&city={{ city }}&category={{ category }}&mode=one-by-one&idx={{ current_index }}">
+      <button type="submit" id="btn-approve" style="background: #2e7d32; font-weight: bold; padding: .6rem 1.5rem;">[A] Approve</button>
+    </form>
+
+    <a href="{% url 'accounts:post_detail' current_post.pk %}" id="link-edit" style="display: inline-block; padding: .6rem 1.2rem; background: #162f6a; color: white; border-radius: .25rem; text-decoration: none;">[E] Edit</a>
+
+    <button type="button" onclick="document.getElementById('reject-modal').style.display='block'" style="background: #c62828; font-weight: bold; padding: .6rem 1.5rem;">[R] Reject</button>
+  </div>
+
+  <!-- Rejection Dialog -->
+  <div id="reject-modal" style="display: none; margin-top: 1.5rem; text-align: left; background: #ffebee; border: 1px solid #ffcdd2; border-radius: .5rem; padding: 1rem;">
+    <h4>Reject Post</h4>
+    <form method="post" action="{% url 'accounts:post_action' current_post.pk %}" id="form-reject">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="reject">
+      <input type="hidden" name="next" value="{% url 'accounts:review_queue' %}?page={{ selected_page }}&city={{ city }}&category={{ category }}&mode=one-by-one&idx={{ current_index }}">
+      
+      <label for="reason_code">Rejection reason</label>
+      <select name="reason_code" id="reason_code" required onchange="toggleReasonText(this.value)">
+        {% for code, label in rejection_reasons.items %}
+        <option value="{{ code }}">{{ label }}</option>
+        {% endfor %}
+      </select>
+
+      <div id="other-reason-div" style="margin-top: .5rem;">
+        <label for="reason_text">Explanation (required for 'Other')</label>
+        <textarea name="reason_text" id="reason_text" rows="2" style="width: 100%;"></textarea>
+      </div>
+
+      <div style="display: flex; gap: .5rem; margin-top: .75rem;">
+        <button type="submit" style="background: #c62828;">Confirm Rejection</button>
+        <button type="button" onclick="document.getElementById('reject-modal').style.display='none'" style="background: #757575;">Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+  function toggleReasonText(val) {
+    var div = document.getElementById('other-reason-div');
+    var txt = document.getElementById('reason_text');
+    if (val === 'other') {
+      txt.setAttribute('required', 'required');
+    } else {
+      txt.removeAttribute('required');
+    }
+  }
+
+  // Keyboard Shortcuts: A (Approve), R (Reject), E (Edit)
+  document.addEventListener('keydown', function(e) {
+    if (['input', 'textarea', 'select'].includes(document.activeElement.tagName.toLowerCase())) {
+      return;
+    }
+    if (e.key === 'a' || e.key === 'A') {
+      document.getElementById('btn-approve').click();
+    } else if (e.key === 'r' || e.key === 'R') {
+      document.getElementById('reject-modal').style.display = 'block';
+      document.getElementById('reason_code').focus();
+    } else if (e.key === 'e' || e.key === 'E') {
+      window.location.href = document.getElementById('link-edit').href;
+    }
+  });
+
+  // Touch Swipe Gestures
+  var touchstartX = 0;
+  var touchendX = 0;
+  var card = document.getElementById('swipe-card');
+
+  card.addEventListener('touchstart', function(e) {
+    touchstartX = e.changedTouches[0].screenX;
+  });
+
+  card.addEventListener('touchend', function(e) {
+    touchendX = e.changedTouches[0].screenX;
+    var diff = touchendX - touchstartX;
+    if (diff > 80) {
+      // Swiped Right -> Approve
+      document.getElementById('btn-approve').click();
+    } else if (diff < -80) {
+      // Swiped Left -> Open Reject
+      document.getElementById('reject-modal').style.display = 'block';
+    }
+  });
+</script>
+
+{% else %}
+<!-- List View Mode -->
+<form method="post" action="{% url 'accounts:bulk_approve' %}">
+  {% csrf_token %}
+  <div class="card" style="display: flex; justify-content: space-between; align-items: center;">
+    <div>
+      <input type="checkbox" id="select-all" onclick="toggleAll(this)">
+      <label for="select-all" style="display: inline; margin-left: .25rem;">Select All</label>
+    </div>
+    <div>
+      <button type="submit" onclick="return confirm('Approve all selected posts?')" style="background: #2e7d32; margin: 0;">Bulk Approve Selected</button>
+    </div>
+  </div>
+
+  <div class="card" style="padding: 0; overflow-x: auto;">
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 2rem;"></th>
+          <th>Preview</th>
+          <th>Event</th>
+          <th>Page</th>
+          <th>City</th>
+          <th>Created</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in posts %}
+        <tr>
+          <td>
+            <input type="checkbox" name="selected_posts" value="{{ p.pk }}" class="post-chk">
+          </td>
+          <td style="width: 4rem;">
+            {% if p.image_url %}
+            <img src="{{ p.image_url }}" alt="thumb" style="width: 3.5rem; height: 3.5rem; object-fit: cover; border-radius: .25rem;">
+            {% else %}
+            <div style="width: 3.5rem; height: 3.5rem; background: #eee; border-radius: .25rem; display: flex; align-items: center; justify-content: center; font-size: .7rem; color: #888;">No img</div>
+            {% endif %}
+          </td>
+          <td>
+            <strong><a href="{% url 'accounts:post_detail' p.pk %}">{{ p.event.name|default:"(No event name)" }}</a></strong>
+            <div style="font-size: .85rem; color: #56647e;">{{ p.caption|truncatewords:10 }}</div>
+          </td>
+          <td>{{ p.page.name }}</td>
+          <td>{{ p.event.city|default:"-" }}</td>
+          <td>{{ p.created_at|date:"M d, H:i" }}</td>
+          <td>
+            <div style="display: flex; gap: .25rem;">
+              <a href="{% url 'accounts:post_detail' p.pk %}" style="padding: .3rem .6rem; background: #162f6a; color: white; border-radius: .25rem; font-size: .85rem; text-decoration: none;">View</a>
+            </div>
+          </td>
+        </tr>
+        {% empty %}
+        <tr>
+          <td colspan="7" style="text-align: center; padding: 2rem; color: #56647e;">
+            No posts currently waiting in review queue.
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</form>
+
+<script>
+  function toggleAll(src) {
+    var chks = document.querySelectorAll('.post-chk');
+    for (var i = 0; i < chks.length; i++) {
+      chks[i].checked = src.checked;
+    }
+  }
+</script>
+{% endif %}
+
+{% endblock %}

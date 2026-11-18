@@ -1,0 +1,79 @@
+{% extends "accounts/base.html" %}
+
+{% block title %}Instagram Pages · Platform{% endblock %}
+{% block breadcrumb %}Pages{% endblock %}
+
+{% block content %}
+<div class="pages-container">
+  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
+    <h1>Instagram Pages</h1>
+    {% if global_stop %}
+      <span style="background: #fbeae5; color: #a3220e; padding: .4rem .8rem; border-radius: .25rem; font-weight: 700; border: 1px solid #f2ab9d;">
+        ⚠️ GLOBAL EMERGENCY STOP ACTIVE
+      </span>
+    {% endif %}
+  </div>
+
+  {% if is_admin %}
+    <div style="background: #f8fafc; border: 1px solid #e2e8f0; padding: 1rem; border-radius: .5rem; margin-bottom: 1.5rem;">
+      <h3 style="margin-top: 0;">Global Emergency Stop Control</h3>
+      <p style="font-size: .9rem; color: #64748b;">Halts all post publishing and scheduling across the entire platform.</p>
+      {% if global_stop %}
+        <form method="post" action="{% url 'accounts:emergency_stop_global' %}">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="clear">
+          <button type="submit" style="background: #10b981; color: white; padding: .5rem 1rem; border: none; border-radius: .25rem; cursor: pointer; font-weight: 600;">
+            Clear Global Emergency Stop
+          </button>
+        </form>
+      {% else %}
+        <form method="post" action="{% url 'accounts:emergency_stop_global' %}" style="display: flex; gap: .5rem;">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="activate">
+          <input type="text" name="reason" placeholder="Reason for global halt (required)..." required style="padding: .5rem; border: 1px solid #cbd5e1; border-radius: .25rem; flex: 1;">
+          <button type="submit" style="background: #ef4444; color: white; padding: .5rem 1rem; border: none; border-radius: .25rem; cursor: pointer; font-weight: 600;">
+            Activate Global Emergency Stop
+          </button>
+        </form>
+      {% endif %}
+    </div>
+  {% endif %}
+
+  <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 1.5rem;">
+    {% for item in pages %}
+      <div style="background: white; border: 1px solid {% if item.has_stop %}#f87171{% else %}#e2e8f0{% endif %}; border-radius: .5rem; padding: 1.25rem; box-shadow: 0 1px 3px rgba(0,0,0,0.05); position: relative;">
+        {% if item.has_stop %}
+          <span style="position: absolute; top: .75rem; right: .75rem; background: #fee2e2; color: #b91c1c; font-size: .75rem; font-weight: 700; padding: .2rem .5rem; border-radius: .25rem;">STOPPED</span>
+        {% else %}
+          <span style="position: absolute; top: .75rem; right: .75rem; background: #f1f5f9; color: #475569; font-size: .75rem; font-weight: 700; padding: .2rem .5rem; border-radius: .25rem; text-transform: uppercase;">{{ item.page.account_type|default:"practice" }}</span>
+        {% endif %}
+
+        <h2 style="font-size: 1.25rem; margin-top: 0; margin-bottom: .25rem;">
+          <a href="{% url 'accounts:page_overview' slug=item.page.slug %}" style="text-decoration: none; color: #1e293b;">{{ item.page.name }}</a>
+        </h2>
+        <p style="color: #64748b; font-size: .85rem; margin-bottom: 1rem;">@{{ item.page.username|default:item.page.slug }}</p>
+
+        <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem; background: #f8fafc; padding: .75rem; border-radius: .25rem; text-align: center; margin-bottom: 1rem; font-size: .85rem;">
+          <div><div style="font-size: 1.1rem; font-weight: 700;">{{ item.counts.draft }}</div><span style="color: #64748b;">Drafts</span></div>
+          <div><div style="font-size: 1.1rem; font-weight: 700;">{{ item.counts.in_review }}</div><span style="color: #64748b;">In review</span></div>
+          <div><div style="font-size: 1.1rem; font-weight: 700; color: #2563eb;">{{ item.counts.scheduled }}</div><span style="color: #64748b;">Scheduled</span></div>
+          <div><div style="font-size: 1.1rem; font-weight: 700; color: #16a34a;">{{ item.counts.published }}</div><span style="color: #64748b;">Published</span></div>
+        </div>
+
+        <div style="font-size: .85rem; color: #64748b; margin-bottom: 1rem;">
+          Daily Cap: <strong>{{ item.page.daily_cap }}</strong> | Min Gap: <strong>{{ item.page.min_gap_minutes }}m</strong>
+        </div>
+
+        <div style="display: flex; gap: .5rem; font-size: .85rem;">
+          <a href="{% url 'accounts:page_overview' slug=item.page.slug %}" style="padding: .35rem .75rem; background: #f1f5f9; border-radius: .25rem; text-decoration: none; color: #334155; font-weight: 500;">Overview</a>
+          <a href="{% url 'accounts:review_queue' %}?page={{ item.page.id }}" style="padding: .35rem .75rem; background: #e0e7ff; color: #3730a3; border-radius: .25rem; text-decoration: none; font-weight: 500;">Queue</a>
+          <a href="{% url 'accounts:page_calendar_detail' slug=item.page.slug %}" style="padding: .35rem .75rem; background: #f1f5f9; border-radius: .25rem; text-decoration: none; color: #334155; font-weight: 500;">Calendar</a>
+          <a href="{% url 'accounts:page_all_posts' slug=item.page.slug %}" style="padding: .35rem .75rem; background: #f1f5f9; border-radius: .25rem; text-decoration: none; color: #334155; font-weight: 500;">All posts</a>
+        </div>
+      </div>
+    {% empty %}
+      <p>No Instagram pages found.</p>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

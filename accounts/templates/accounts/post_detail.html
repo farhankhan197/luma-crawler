@@ -1,0 +1,285 @@
+{% extends "accounts/base.html" %}
+
+{% block title %}Post #{{ post.pk }} — Luma platform{% endblock %}
+
+{% block content %}
+<div class="breadcrumb">
+  <a href="{% url 'accounts:review_queue' %}">Review queue</a> / Post #{{ post.pk }}
+</div>
+
+<div style="display: flex; justify-content: space-between; align-items: center; margin-top: .5rem;">
+  <h1>Post #{{ post.pk }} <span class="badge" style="font-size: 1rem; vertical-align: middle;">{{ post.get_state_display }}</span></h1>
+  <div>
+    {% if can_approve and post.state == "in_review" %}
+    <form method="post" action="{% url 'accounts:post_action' post.pk %}" style="display: inline-block; margin: 0;">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="approve">
+      <input type="hidden" name="next" value="{% url 'accounts:post_detail' post.pk %}">
+      <button type="submit" style="background: #2e7d32; font-weight: bold; margin: 0; padding: .5rem 1rem;">Approve Post</button>
+    </form>
+    <button type="button" onclick="document.getElementById('reject-dialog').style.display='block'" style="background: #c62828; font-weight: bold; margin: 0; padding: .5rem 1rem;">Reject</button>
+    {% elif can_approve and post.state == "rejected" %}
+    <form method="post" action="{% url 'accounts:post_action' post.pk %}" style="display: inline-block; margin: 0;">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="reopen">
+      <input type="hidden" name="next" value="{% url 'accounts:post_detail' post.pk %}">
+      <button type="submit" style="background: #162f6a; margin: 0; padding: .5rem 1rem;">Reopen to Draft</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Reject Dialog -->
+<div id="reject-dialog" style="display: none; margin: 1rem 0; background: #ffebee; border: 1px solid #ffcdd2; border-radius: .5rem; padding: 1rem;">
+  <h4>Reject Post #{{ post.pk }}</h4>
+  <form method="post" action="{% url 'accounts:post_action' post.pk %}">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="reject">
+    <input type="hidden" name="next" value="{% url 'accounts:post_detail' post.pk %}">
+    
+    <label for="reason_code">Rejection reason</label>
+    <select name="reason_code" id="reason_code" required onchange="toggleDetailReasonText(this.value)">
+      {% for code, label in rejection_reasons.items %}
+      <option value="{{ code }}">{{ label }}</option>
+      {% endfor %}
+    </select>
+
+    <div id="other-reason-detail" style="margin-top: .5rem;">
+      <label for="reason_text">Explanation (required for 'Other')</label>
+      <textarea name="reason_text" id="reason_text" rows="2" style="width: 100%;"></textarea>
+    </div>
+
+    <div style="display: flex; gap: .5rem; margin-top: .75rem;">
+      <button type="submit" style="background: #c62828;">Confirm Rejection</button>
+      <button type="button" onclick="document.getElementById('reject-dialog').style.display='none'" style="background: #757575;">Cancel</button>
+    </div>
+  </form>
+</div>
+
+<script>
+  function toggleDetailReasonText(val) {
+    var txt = document.getElementById('reason_text');
+    if (val === 'other') {
+      txt.setAttribute('required', 'required');
+    } else {
+      txt.removeAttribute('required');
+    }
+  }
+</script>
+
+<div style="display: grid; grid-template-columns: minmax(0, 22rem) minmax(0, 1fr); gap: 1.5rem; margin-top: 1rem;">
+
+  <!-- Column 1: Phone-style mobile preview -->
+  <div>
+    <div class="card" style="padding: 1rem; border-radius: 2rem; border: 6px solid #2d3748; background: #fff; box-shadow: 0 10px 25px rgba(0,0,0,0.15);">
+      <!-- Phone Header -->
+      <div style="display: flex; align-items: center; gap: .5rem; padding-bottom: .75rem; border-bottom: 1px solid #edf2f7;">
+        <div style="width: 2rem; height: 2rem; border-radius: 50%; background: #e2e8f0; display: flex; align-items: center; justify-content: center; font-size: .8rem; font-weight: bold;">
+          {{ post.page.name|slice:":1" }}
+        </div>
+        <div>
+          <div style="font-weight: bold; font-size: .85rem;">{{ post.page.username|default:post.page.name }}</div>
+          <div style="font-size: .75rem; color: #718096;">{{ post.page.name }}</div>
+        </div>
+      </div>
+
+      <!-- Phone Image Container (1:1 / 4:5 ratio) -->
+      <div style="width: 100%; aspect-ratio: 1/1; background: #f7fafc; margin: .75rem 0; overflow: hidden; border-radius: .25rem; display: flex; align-items: center; justify-content: center;">
+        {% if post.image_url %}
+        <img src="{{ post.image_url }}" alt="{{ post.alt_text|default:'Post image' }}" style="width: 100%; height: 100%; object-fit: cover;">
+        {% else %}
+        <div style="color: #a0aec0; font-size: .9rem;">No image uploaded</div>
+        {% endif %}
+      </div>
+
+      <!-- Phone Actions Simulation -->
+      <div style="display: flex; gap: .75rem; color: #4a5568; margin-bottom: .5rem; font-size: 1.1rem;">
+        <span>❤️</span> <span>💬</span> <span>✈️</span>
+      </div>
+
+      <!-- Phone Caption -->
+      <div style="font-size: .85rem; line-height: 1.4; color: #2d3748; max-height: 12rem; overflow-y: auto;">
+        <strong>{{ post.page.username|default:post.page.name }}</strong>
+        <span style="white-space: pre-line;">{{ post.caption }}</span>
+      </div>
+    </div>
+
+    <!-- Approvals Summary Card -->
+    <div class="card">
+      <h3>Approvals</h3>
+      <p style="font-size: .9rem; color: #56647e;">
+        Page policy: <strong>{% if post.page.require_two_approvals %}Two approvals required{% else %}Single approval{% endif %}</strong>
+        {% if post.page.require_different_editor %}<br>Different-editor rule enabled{% endif %}
+      </p>
+      <ul style="padding-left: 1.25rem; font-size: .9rem;">
+        {% for app in approvals %}
+        <li>Approved by <strong>{{ app.approver.username }}</strong> on {{ app.approved_at|date:"M d, H:i" }}</li>
+        {% empty %}
+        <li style="color: #a0aec0;">No approvals recorded yet.</li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+
+  <!-- Column 2: Editors, Diff, History, Comments -->
+  <div>
+
+    <!-- Content Editor -->
+    {% if can_edit %}
+    <div class="card">
+      <h3>Edit Post Content</h3>
+      <p style="font-size: .85rem; color: #c62828;">
+        ⚠️ Editing content will reset existing approvals and return scheduled/approved posts to review.
+      </p>
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="edit">
+
+        <label for="caption">Caption</label>
+        <textarea name="caption" id="caption" rows="5" style="width: 100%;">{{ post.caption }}</textarea>
+
+        <label for="alt_text">Alt Text (Accessibility)</label>
+        <input type="text" name="alt_text" id="alt_text" value="{{ post.alt_text }}" style="width: 100%;">
+
+        <label for="image_url">Image URL</label>
+        <input type="text" name="image_url" id="image_url" value="{{ post.image_url }}" style="width: 100%;">
+
+        <button type="submit">Save Changes</button>
+      </form>
+    </div>
+    {% endif %}
+
+    <!-- Manual Scheduling & Timing -->
+    {% if can_approve %}
+    <div class="card">
+      <h3>Scheduling & Timing</h3>
+      <p style="font-size: .9rem;">
+        Current Status: <strong>{{ post.get_state_display }}</strong><br>
+        {% if post.scheduled_for %}
+        Scheduled For: <strong>{{ post.scheduled_for|date:"M d, Y H:i" }}</strong>
+        {% else %}
+        Not yet scheduled.
+        {% endif %}
+      </p>
+
+      {% if override_warning %}
+      <div style="background: #fff8e1; border-left: 4px solid #ffb300; padding: .75rem; margin-bottom: 1rem; font-size: .9rem;">
+        <strong>Constraint Warning:</strong> {{ override_warning }}
+      </div>
+      {% endif %}
+
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="schedule_manual">
+        {% if pending_override %}
+        <input type="hidden" name="confirm_override" value="true">
+        <input type="hidden" name="manual_time" value="{{ pending_override }}">
+        <p style="font-size: .9rem; color: #c62828;">Click confirm below to override the soft constraint warning.</p>
+        <button type="submit" style="background: #ffb300; color: #17233b;">Confirm & Schedule Despite Warning</button>
+        {% else %}
+        <label for="manual_time">Choose manual schedule slot (page timezone: {{ post.page.timezone }})</label>
+        <input type="datetime-local" name="manual_time" id="manual_time" value="{{ post.scheduled_for|date:'Y-m-d\TH:i' }}">
+        <button type="submit">Set Schedule Slot</button>
+        {% endif %}
+      </form>
+    </div>
+    {% endif %}
+
+    <!-- Event Diff: Drafted Snapshot vs Live Event -->
+    <div class="card">
+      <h3>Event Drift Diff (Drafted vs Live Event)</h3>
+      {% if diffs %}
+      <div style="background: #fff8e1; padding: .5rem; border-radius: .25rem; font-size: .85rem; margin-bottom: .75rem;">
+        ⚠️ Live event data has changed since this draft was generated!
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Field</th>
+            <th>Drafted Snapshot</th>
+            <th>Current Live Event</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for d in diffs %}
+          <tr>
+            <td><strong>{{ d.field }}</strong></td>
+            <td style="color: #718096; background: #fff5f5;">{{ d.drafted }}</td>
+            <td style="color: #2e7d32; background: #f0fff4; font-weight: bold;">{{ d.current }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p style="font-size: .9rem; color: #2e7d32;">
+        ✓ Event matches drafted snapshot. No drift detected.
+      </p>
+      {% endif %}
+    </div>
+
+    <!-- Team Comments -->
+    <div class="card">
+      <h3>Team Comments ({{ comments.count }})</h3>
+      <div style="display: flex; flex-direction: column; gap: .75rem; margin-bottom: 1rem;">
+        {% for c in comments %}
+        <div style="background: #f7fafc; border: 1px solid #edf2f7; border-radius: .5rem; padding: .75rem;">
+          <div style="display: flex; justify-content: space-between; font-size: .8rem; color: #718096; margin-bottom: .25rem;">
+            <strong>{{ c.author.username }}</strong>
+            <span>{{ c.created_at|date:"M d, H:i" }}</span>
+          </div>
+          <div style="font-size: .9rem; white-space: pre-line;">{{ c.body }}</div>
+        </div>
+        {% empty %}
+        <p style="font-size: .9rem; color: #a0aec0;">No comments yet. Start the conversation below.</p>
+        {% endfor %}
+      </div>
+
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="comment">
+        <label for="body">Add a comment</label>
+        <textarea name="body" id="body" rows="3" style="width: 100%;" placeholder="Feedback, review notes, or crop instructions..."></textarea>
+        <button type="submit">Post Comment</button>
+      </form>
+    </div>
+
+    <!-- State History & Audit Trail -->
+    <div class="card">
+      <h3>State History</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Timestamp</th>
+            <th>Action</th>
+            <th>Actor</th>
+            <th>Details / Reason</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for h in history %}
+          <tr>
+            <td style="font-size: .85rem;">{{ h.created_at|date:"M d, H:i:s" }}</td>
+            <td><code>{{ h.action }}</code></td>
+            <td>{{ h.actor.username|default:"System" }}</td>
+            <td style="font-size: .85rem;">
+              {% if h.metadata.from_state and h.metadata.to_state %}
+              <span>{{ h.metadata.from_state }} &rarr; <strong>{{ h.metadata.to_state }}</strong></span>
+              {% endif %}
+              {% if h.metadata.reason %}
+              <div style="color: #718096;">{{ h.metadata.reason }}</div>
+              {% endif %}
+            </td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="4" style="color: #a0aec0; text-align: center;">No audit history found.</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+  </div>
+</div>
+
+{% endblock %}

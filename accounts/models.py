@@ -29,6 +29,9 @@ class InstagramPage(models.Model):
     name = models.CharField(max_length=255)
     slug = models.SlugField(max_length=100, unique=True)
     status = models.CharField(max_length=16, choices=STATUS_CHOICES, default=STATUS_PRACTICE)
+    username = models.CharField(max_length=255, blank=True)
+    ig_user_id = models.CharField(max_length=100, blank=True)
+    account_type = models.CharField(max_length=40, blank=True)
 
     # Routing settings used by Spec 005; Spec 006 extends the rest.
     timezone = models.CharField(max_length=64, default="Asia/Kolkata")
@@ -41,14 +44,42 @@ class InstagramPage(models.Model):
         help_text="Country codes a page accepts, e.g. [\"IN\"]. Empty means no geography limit.",
     )
 
+    # Scheduling and approval settings added by Spec 006.
+    daily_cap = models.PositiveIntegerField(default=2)
+    min_gap_minutes = models.PositiveIntegerField(default=180)
+    require_two_approvals = models.BooleanField(default=False)
+    require_different_editor = models.BooleanField(default=False)
+    manual_publish = models.BooleanField(default=False)
+    tagging_enabled = models.BooleanField(default=False)
+    bio_page_enabled = models.BooleanField(default=False)
+
     class Meta:
         ordering = ["name"]
 
     def save(self, *args, **kwargs):
         if self.pk:
-            original_slug = type(self).objects.filter(pk=self.pk).values_list("slug", flat=True).first()
-            if original_slug is not None and original_slug != self.slug:
+            original = type(self).objects.filter(pk=self.pk).values("slug", "status").first()
+            if original is not None and original["slug"] != self.slug:
                 raise ValueError("An InstagramPage slug cannot be changed after creation.")
+            if (
+                self.status == self.STATUS_LIVE
+                and original is not None
+                and original["status"] != self.STATUS_LIVE
+                and not getattr(settings, "ALLOW_LIVE_MODE", False)
+            ):
+                raise ValueError("Live mode is disabled until ALLOW_LIVE_MODE is enabled.")
+        elif self.status == self.STATUS_LIVE and not getattr(settings, "ALLOW_LIVE_MODE", False):
+            raise ValueError("Live mode is disabled until ALLOW_LIVE_MODE is enabled.")
+        if self.require_two_approvals:
+            approver_count = 0
+            if self.pk:
+                approver_count = PageMembership.objects.filter(
+                    page=self,
+                    role__in=[PageMembership.ROLE_APPROVER, PageMembership.ROLE_PAGE_MANAGER],
+                    user__is_active=True,
+                ).values("user").distinct().count()
+            if approver_count < 2:
+                raise ValueError("A page with fewer than two approvers cannot enable two-approval.")
         return super().save(*args, **kwargs)
 
     def __str__(self):

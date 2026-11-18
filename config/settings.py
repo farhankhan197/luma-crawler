@@ -141,4 +141,15 @@ FRONTIER_BATCH_SIZE = env("FRONTIER_BATCH_SIZE")
 STALE_THRESHOLD_MINUTES = env("STALE_THRESHOLD_MINUTES")
 GEOCODER_PROVIDER = env("GEOCODER_PROVIDER").strip().lower()
 
+import sys
+
+# Spec 006 — Scheduling, approvals, and practice publisher
+ALLOW_LIVE_MODE = env.bool("ALLOW_LIVE_MODE", default=False)
+
+if "pytest" in sys.modules or any("pytest" in arg for arg in sys.argv):
+    PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+
+
+
+
 
