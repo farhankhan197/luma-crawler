@@ -74,7 +74,7 @@ def default_image_template(accent, background, eyebrow):
             "<p class='eyebrow'>{eyebrow}</p>"
             "<h1 class='title'>{title}</h1>"
             "<p class='meta'>{date} &middot; {time}</p>"
-            "<p class='meta'>{city}{venue}</p>"
+            "<p class='meta'>{city}{venue_line}</p>"
             "<p class='credit'>Hosted by {host}</p>"
             "<p class='link'>Full details on Luma &middot; luma.com</p>"
             "</div>"
