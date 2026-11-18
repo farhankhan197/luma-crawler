@@ -6,4 +6,21 @@
 - Other category slugs are seeded from the known Luma discover set. The owner
   can edit names, keywords and hashtags on the Categories page; no crawl was
   made to refresh them.
-- AC-005-09 is reported as pending owner labels, never as passed.
+- AC-005-09 is reported as pending owner labels, never as passed. The current
+  file scores 4/5 (80%) on the agent's proposed labels across five auto-routed
+  events; the owner must correct the labels before this can be treated as a
+  measured accuracy.
+- Default routing weights and thresholds were tuned for the collected data,
+  which currently has no Luma categories or tags: title 30, description 15,
+  tag 10, Luma category 40, host history 20; routed at 60 and review at 30.
+  The owner can change all of these on the Routing rules/Categories screens.
+- Recurring series are recognised only through Luma's explicit
+  `recurrence_id`. No current event carries one, so the "first occurrence only"
+  default behaves as one post per event until Luma supplies series ids.
+- A matching enabled RoutingRule forces the event into the routed band for that
+  rule's page; the score and rule name are kept in the decision reason.
+- Template previews show the rendered caption text, not a browser render, so
+  opening the Templates page is fast and makes no network call. The full image
+  is rendered only when a draft is created.
+- The Needs review page creates a draft immediately when a user assigns a page,
+  using the page's active templates; the draft still starts in Draft state.
