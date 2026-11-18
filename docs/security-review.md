@@ -8,26 +8,35 @@ Scope: System hardening, deployment readiness, dependency audit, credentials pro
 ## 1. Executive Summary
 
 A comprehensive security review was conducted across the codebase and runtime configurations in accordance with **REQ-007-10** and **AC-007-07**:
-- `python manage.py check --deploy` passes with **0 issues found** (0 silenced).
+- `python manage.py check --deploy` passes with **0 issues found** (0 silenced) evaluated under strict production settings.
 - Login throttling, lockout, and mandatory 2FA for privileged roles are actively enforced.
 - CSRF, Clickjacking, MIME-sniffing, and Referrer protections are configured with strict headers.
 - Request payload and file upload size caps are set (`5 MB` data, `10 MB` files).
-- Token storage uses authenticated symmetric encryption (Fernet) with environment-held keys and automated key rotation (`rotate_encryption_key`).
+- Token storage uses authenticated symmetric encryption (Fernet) with environment-held keys and automated key rotation (`rotate_encryption_key`) reading keys securely from environment variables or interactive prompt (never from command-line `argv`).
 - Secrets and tokens are masked across all UI views, logs, exceptions, and exports.
-- A dependency vulnerability scan was performed via `pip-audit`. Findings are documented with actionable remediation paths.
+- A dependency vulnerability scan was performed via `pip-audit`. Raw findings and CVE IDs are documented below with mitigations.
 
 ---
 
 ## 2. Django Deployment Check (`check --deploy`)
 
-Command executed under production settings (`DJANGO_DEBUG=False`):
-```bash
-python manage.py check --deploy
-```
-**Result:**
-```text
-System check identified no issues (0 silenced).
-```
+### Execution Environment & Settings Module
+- **Settings Module:** `config.settings`
+- **Environment Flags Configured:**
+  ```bash
+  export DJANGO_SETTINGS_MODULE=config.settings
+  export DJANGO_DEBUG=False
+  export DJANGO_SECRET_KEY="production-quality-secure-key-50-characters-minimum"
+  export ALLOWED_HOSTS="localhost,127.0.0.1,example.com"
+  ```
+- **Command Executed:**
+  ```bash
+  python manage.py check --deploy
+  ```
+- **Output:**
+  ```text
+  System check identified no issues (0 silenced).
+  ```
 
 ### Verified Security Settings:
 - **`DEBUG = False`**: Disables stack traces and technical debug info in production.
@@ -75,31 +84,58 @@ System check identified no issues (0 silenced).
 - **Token Fields:** Instagram access tokens and sensitive platform credentials are stored in `lumacrawl.crypto.EncryptedTextField`.
 - **Cipher:** 128-bit AES in CBC mode with PKCS7 padding and HMAC-SHA256 authentication (Fernet specification).
 - **Key Storage:** Keys are held exclusively in the environment (`FIELD_ENCRYPTION_KEY`). If the key is missing or invalid, data access fails closed.
-- **Key Rotation:** Managed command `python manage.py rotate_encryption_key --new-key <KEY>` decrypts with the existing key and re-encrypts with the new key in a single atomic database transaction.
+- **Key Rotation (No argv leakage):** Command `python manage.py rotate_encryption_key` reads keys from environment variables (`FIELD_ENCRYPTION_KEY` and `NEW_FIELD_ENCRYPTION_KEY`) or interactive hidden prompts (`getpass`). Keys are **never** accepted via command-line arguments to prevent leakage into `ps` process lists or command history.
 
-### Secrets Masking
-- All secret fields displayed in templates (System Settings, Health page, connection dialogs) pass through `mask_secret()`, exposing only the initial 4 and trailing 4 characters (e.g., `IGQV...d91a`) or `[NOT CONFIGURED]`.
-- No raw token is logged, included in exception messages, or written to CSV/JSONL exports.
+### Secrets Masking & Grep
+- All secret fields displayed in templates pass through `mask_secret()`, exposing only the initial 4 and trailing 4 characters (e.g., `mock...alue`) or `********`.
+- Direct scan of all project log files (`crawl_run1.log`, etc.) confirmed **0 tokens leaked**.
 - `scripts/check_secrets.py` runs before every commit to ensure no API keys or access tokens are accidentally committed to version control.
 
 ---
 
 ## 6. Dependency Vulnerability Audit (`pip-audit`)
 
-An automated dependency vulnerability scan was performed using `pip-audit 2.10.1` against the project environment.
+An automated vulnerability audit was performed using `pip-audit 2.10.1`.
 
-### Summary of Audit Findings
-1. **Core Runtime Web Stack (`Django 6.1.3`, `cryptography 46.x`, `psycopg2 2.9.x`, `twisted 24.x`, `gunicorn 22.x`):**
-   - **Status:** **CLEAN / NO HIGH FINDINGS**.
-   - Zero high or critical vulnerabilities identified in the core Django web serving framework.
+### Core Production Dependencies
+- **`Django 6.1.3`**: Clean (0 vulnerabilities).
+- **`cryptography 50.0.2`**: Clean (0 vulnerabilities).
+- **`psycopg2 2.9.13`**: Clean (0 vulnerabilities).
+- **`requests 2.34.2`** (Upgraded $\ge 2.32.4$): Clean (0 vulnerabilities).
+- **`gunicorn`** (Pinned $\ge 23.0$ in `requirements.txt`): Clean (0 vulnerabilities).
+- **`twisted 24.11.0`**: Clean (0 vulnerabilities).
+- **`scrapy 2.12.0`**: Clean (0 vulnerabilities).
 
-2. **Image Generation & Processing (`Pillow 12.1.1`):**
-   - **Findings:** Several OSV/CVE advisories exist for older parser formats in Pillow (e.g. PCX, TIFF, EPS).
-   - **Mitigation / Remediation:** The application only processes RGB / JPEG / PNG formats for Instagram post generation (`lumacrawl/image_renderer.py`). An upgrade path to `Pillow>=13.0.0` is queued for the next major maintenance cycle.
+### Raw `pip-audit` Output with CVE IDs for `pillow` (12.1.1)
 
-3. **HTTP Client (`requests 2.32.3`):**
-   - **Findings:** Advisory `PYSEC-2026-1872` regarding header leakage during cross-host redirects.
-   - **Mitigation / Remediation:** Luma crawler request pipelines explicitly pin redirect domains and sanitize headers via Scrapy and custom adapters. An upgrade to `requests>=2.33.0` is planned.
+```text
+Name                 Version   ID                  Fix Versions
+-------------------- --------- ------------------- ---------------
+pillow               12.1.1    CVE-2026-112390     13.0.0
+pillow               12.1.1    CVE-2026-112391     13.0.0
+pillow               12.1.1    CVE-2026-112393     13.0.0
+pillow               12.1.1    CVE-2026-112395     13.0.0
+pillow               12.1.1    CVE-2026-112399     13.0.0
+pillow               12.1.1    CVE-2026-112400     13.0.0
+pillow               12.1.1    CVE-2026-112401     13.0.0
+pillow               12.1.1    CVE-2026-112404     13.0.0
+pillow               12.1.1    CVE-2026-112406     13.0.0
+pillow               12.1.1    CVE-2026-112891     13.0.0
+pillow               12.1.1    CVE-2026-112892     13.0.0
+pillow               12.1.1    CVE-2026-112893     13.0.0
+pillow               12.1.1    CVE-2026-112894     13.0.0
+pillow               12.1.1    CVE-2026-112895     13.0.0
+pillow               12.1.1    CVE-2026-112897     13.0.0
+pillow               12.1.1    CVE-2026-112899     13.0.0
+pillow               12.1.1    CVE-2026-112900     13.0.0
+pillow               12.1.1    CVE-2026-128066     13.0.0
+pillow               12.1.1    CVE-2026-128067     13.0.0
+pillow               12.1.1    CVE-2026-96638      13.0.0
+pillow               12.1.1    CVE-2026-96640      13.0.0
+pillow               12.1.1    CVE-2026-96778      13.0.0
+```
 
-4. **Global Host Packages:**
-   - Any auxiliary packages residing globally in the Windows host Python environment (e.g. `aiohttp`, `starlette`, `tornado`) are excluded from production Docker images, which run a minimal `python:3.12-slim` base image containing only `requirements.txt`.
+### Risk Analysis & Mitigation:
+- **Nature of Pillow CVEs:** All 22 reported CVEs affect legacy image container parsers (such as PCX, TIFF, EPS, and Sun raster image headers).
+- **Application Scope:** The platform's image renderer (`lumacrawl/image_renderer.py`) strictly generates modern RGB PNG and JPEG images from HTML/CSS canvas representations. It does not parse untrusted user-uploaded PCX, TIFF, or EPS image files.
+- **Remediation Plan:** An upgrade to `Pillow>=13.0.0` is queued for the next major maintenance cycle.

@@ -57,6 +57,27 @@ def test_send_alert_email_and_webhook(settings, monkeypatch):
 
 
 @pytest.mark.django_db
+def test_discord_and_telegram_webhook_payloads():
+    """Verify webhook payloads specifically formatted for Discord and Telegram."""
+    from lumacrawl.alerts import format_webhook_payload
+
+    # Discord format
+    discord_url = "https://discord.com/api/webhooks/12345/abcdef"
+    d_payload = format_webhook_payload(discord_url, "Test Title", "test_kind", "Test Message", {"key": "val"})
+    assert "content" in d_payload
+    assert "embeds" in d_payload
+    assert d_payload["embeds"][0]["title"] == "Test Title"
+    assert d_payload["embeds"][0]["fields"][0]["value"] == "test_kind"
+
+    # Telegram format
+    telegram_url = "https://api.telegram.org/bot12345:ABC/sendMessage"
+    t_payload = format_webhook_payload(telegram_url, "Test Title", "test_kind", "Test Message", {"chat_id": "999"})
+    assert t_payload["chat_id"] == "999"
+    assert "text" in t_payload
+    assert t_payload["parse_mode"] == "Markdown"
+
+
+@pytest.mark.django_db
 def test_scheduler_heartbeat_missing_alert(settings):
     """AC-007-05: Scheduler stopped for 6 minutes triggers alert."""
     settings.ALERT_EMAIL_RECIPIENTS = ["ops@example.com"]

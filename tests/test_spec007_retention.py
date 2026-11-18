@@ -51,6 +51,42 @@ def test_retention_trims_raw_json_on_past_events():
 
 
 @pytest.mark.django_db
+def test_retention_over_60_days_synthetic_timeline():
+    """Verify retention behavior across a continuous 60-day synthetic date range."""
+    now = timezone.now()
+    retention_cutoff_days = 25
+
+    # Create 60 synthetic events spanning 1 to 60 days in the past
+    events = []
+    for day_offset in range(1, 61):
+        evt = Event.objects.create(
+            luma_id=f"synth-evt-{day_offset}",
+            name=f"Event Day -{day_offset}",
+            start_at=now - timedelta(days=day_offset),
+            city="Bengaluru, India",
+            raw_json={"day": day_offset, "payload": f"data_for_day_{day_offset}"},
+        )
+        events.append(evt)
+
+    # Trim with retention_days = 25
+    trimmed_count = trim_past_event_json(retention_days=retention_cutoff_days, now=now)
+
+    # Events from day 26 through 60 (35 events) must be trimmed
+    expected_trimmed = 60 - retention_cutoff_days
+    assert trimmed_count == expected_trimmed
+
+    for day_offset, evt in enumerate(events, start=1):
+        evt.refresh_from_db()
+        assert evt.name == f"Event Day -{day_offset}"  # Typed column always preserved
+        if day_offset > retention_cutoff_days:
+            assert evt.raw_json == {}, f"Event at day -{day_offset} should have raw_json trimmed"
+        else:
+            assert evt.raw_json == {"day": day_offset, "payload": f"data_for_day_{day_offset}"}, (
+                f"Event at day -{day_offset} should retain raw_json"
+            )
+
+
+@pytest.mark.django_db
 def test_purge_host_removes_host_and_events():
     """AC-007-06: purge_host removes a host and their events on request."""
     host = Host.objects.create(

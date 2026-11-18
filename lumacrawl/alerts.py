@@ -38,6 +38,49 @@ def get_alert_recipients():
     )
 
 
+def format_webhook_payload(webhook_url: str, title: str, kind: str, message: str, metadata: dict = None) -> dict:
+    """Format payload tailored for Discord, Telegram, or Slack/generic webhooks."""
+    text_content = f"🚨 *{title}*\n`{kind}`\n{message}"
+    metadata = metadata or {}
+
+    # Discord webhook: https://discord.com/api/webhooks/...
+    if "discord.com" in webhook_url or "discordapp.com" in webhook_url:
+        return {
+            "content": text_content,
+            "embeds": [
+                {
+                    "title": title,
+                    "description": message,
+                    "color": 15158332,  # Red alert
+                    "fields": [
+                        {"name": "Kind", "value": kind, "inline": True},
+                        {"name": "Time", "value": timezone.now().isoformat(), "inline": True},
+                    ] + ([{"name": "Metadata", "value": f"```{json.dumps(metadata, indent=2)[:1000]}```"}] if metadata else []),
+                }
+            ],
+        }
+
+    # Telegram Bot API (sendMessage endpoint)
+    if "api.telegram.org" in webhook_url:
+        chat_id = getattr(settings, "TELEGRAM_CHAT_ID", None) or metadata.get("chat_id", "")
+        return {
+            "chat_id": chat_id,
+            "text": text_content,
+            "parse_mode": "Markdown",
+        }
+
+    # Default Slack / Generic webhook
+    return {
+        "text": text_content,
+        "content": text_content,  # Dual-compatible
+        "kind": kind,
+        "title": title,
+        "message": message,
+        "timestamp": timezone.now().isoformat(),
+        "metadata": metadata,
+    }
+
+
 def send_alert(kind: str, title: str, message: str, metadata: dict = None) -> bool:
     """Send an alert to email and optional chat webhook."""
     metadata = metadata or {}
@@ -65,14 +108,7 @@ def send_alert(kind: str, title: str, message: str, metadata: dict = None) -> bo
     # 2. Send Webhook (Slack, Discord, Telegram compatible)
     webhook_url = getattr(settings, "ALERT_WEBHOOK_URL", "") or getattr(settings, "ALERT_WEBHOOK", "")
     if webhook_url:
-        payload = {
-            "text": f"🚨 *{title}*\n`{kind}`\n{message}",
-            "kind": kind,
-            "title": title,
-            "message": message,
-            "timestamp": timezone.now().isoformat(),
-            "metadata": metadata,
-        }
+        payload = format_webhook_payload(webhook_url, title, kind, message, metadata)
         try:
             req = urllib.request.Request(
                 webhook_url,

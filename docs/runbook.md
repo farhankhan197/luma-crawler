@@ -156,13 +156,13 @@ Backups are saved as standard SQLite database files (or SQL dumps when running o
 To safely restore a backup file into a test scratch database:
 ```bash
 # Test restore onto a scratch database to verify file integrity
-docker compose exec web python manage.py restore_backup --backup-file backups/luma_backup_20261118T090000Z.sqlite3 --target scratch/test_restore.sqlite3
+docker compose exec web python manage.py restore_backup backups/luma_backup_20261118T090000Z.sqlite3 --target scratch/test_restore.sqlite3
 ```
 
 To restore onto the production database:
 > ⚠️ **CAUTION:** Restoring over the production database will overwrite all existing tables. Only do this in a true disaster-recovery scenario.
 ```bash
-docker compose exec web python manage.py restore_backup --backup-file backups/luma_backup_20261118T090000Z.sqlite3 --target db.sqlite3
+docker compose exec web python manage.py restore_backup backups/luma_backup_20261118T090000Z.sqlite3 --target db.sqlite3
 ```
 
 ---
@@ -179,11 +179,21 @@ If a team member leaves or a key needs to be replaced for routine security compl
    ```
    *(Copy the generated string, e.g. `gAAAAABl...`)*
 
-2. **Run the rotation command:**
-   ```bash
-   docker compose exec web python manage.py rotate_encryption_key --new-key "PASTE_YOUR_NEW_KEY_HERE"
-   ```
-   The command will safely decrypt all existing credentials with the old key, re-encrypt them with the new key in a single transaction, and verify that row counts match.
+2. **Run the rotation command securely (keys are never typed into command arguments):**
+   - **Option A (Interactive Prompt — Recommended):**
+     ```bash
+     docker compose exec web python manage.py rotate_encryption_key --prompt
+     ```
+     *(The terminal will prompt you to securely enter the current and new keys without showing them on screen)*
+
+   - **Option B (Via Environment Variable):**
+     ```bash
+     export NEW_FIELD_ENCRYPTION_KEY="PASTE_YOUR_NEW_KEY_HERE"
+     docker compose exec -e NEW_FIELD_ENCRYPTION_KEY web python manage.py rotate_encryption_key
+     unset NEW_FIELD_ENCRYPTION_KEY
+     ```
+
+   The command safely decrypts all stored credentials with the old key, re-encrypts them with the new key in a single database transaction, and verifies row counts.
 
 3. **Update your server environment file (`.env`):**
    Update `FIELD_ENCRYPTION_KEY` in `.env` with the new key so that future restarts use it:

@@ -50,8 +50,8 @@ def test_mask_secret_helper():
 
 
 @pytest.mark.django_db
-def test_key_rotation_command(settings, fernet_key):
-    """manage.py rotate_encryption_key re-encrypts tokens from old key to new key."""
+def test_key_rotation_command(settings, fernet_key, monkeypatch):
+    """manage.py rotate_encryption_key re-encrypts tokens from old key to new key via env vars."""
     settings.FIELD_ENCRYPTION_KEY = fernet_key
     new_key = Fernet.generate_key().decode()
 
@@ -69,8 +69,11 @@ def test_key_rotation_command(settings, fernet_key):
         encrypted_token=encrypt_token(raw_token2, key=fernet_key),
     )
 
-    # Run key rotation
-    call_command("rotate_encryption_key", old_key=fernet_key, new_key=new_key)
+    # Run key rotation via environment variable (not argv)
+    monkeypatch.setenv("FIELD_ENCRYPTION_KEY", fernet_key)
+    monkeypatch.setenv("NEW_FIELD_ENCRYPTION_KEY", new_key)
+
+    call_command("rotate_encryption_key")
 
     p1.refresh_from_db()
     p2.refresh_from_db()
