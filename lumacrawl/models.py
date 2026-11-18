@@ -58,6 +58,17 @@ class Host(models.Model):
     opted_out_at = models.DateTimeField(null=True, blank=True)
     opt_out_reason = models.TextField(blank=True)
 
+    COVER_PERMISSION_NONE = "none"
+    COVER_PERMISSION_GRANTED = "granted"
+    COVER_PERMISSION_CHOICES = [
+        (COVER_PERMISSION_NONE, "No permission"),
+        (COVER_PERMISSION_GRANTED, "Permission granted"),
+    ]
+    cover_image_permission = models.CharField(
+        max_length=20, choices=COVER_PERMISSION_CHOICES, default=COVER_PERMISSION_NONE,
+        help_text="Only 'granted' allows a template to use the host's cover image.",
+    )
+
     # Crawl metadata
     first_seen_at = models.DateTimeField(null=True, blank=True)
     last_crawled_at = models.DateTimeField(null=True, blank=True)
@@ -201,6 +212,17 @@ class Event(models.Model):
     # Classification
     categories = models.JSONField(default=list)
     tags = models.JSONField(default=list)
+
+    # Editorial flags
+    never_promote = models.BooleanField(
+        default=False, db_index=True,
+        help_text="Exclude from routing even if an event would otherwise qualify.",
+    )
+    spotlight = models.BooleanField(default=False)
+    review_dismissed = models.BooleanField(
+        default=False, db_index=True,
+        help_text="Hidden from the Needs review page by an editor.",
+    )
 
     # Provenance and detail completeness
     discovered_via = models.CharField(
@@ -687,3 +709,232 @@ class SchemaObservation(models.Model):
 
     def __str__(self):
         return f"{self.page_kind}::{self.path} (n={self.count})"
+
+
+# ---------------------------------------------------------------------------
+# Spec 005 — categories, routing, templates and drafts
+# ---------------------------------------------------------------------------
+class Category(models.Model):
+    """A global Luma category. Pages choose which categories they carry."""
+
+    slug = models.CharField(
+        max_length=100, unique=True,
+        help_text="Luma's own category slug, e.g. tech or cooking.",
+    )
+    name = models.CharField(max_length=255)
+    keywords = models.JSONField(default=list, blank=True)
+    hashtags = models.JSONField(default=list, blank=True)
+    weight = models.FloatField(default=1.0, help_text="Multiplier applied to this category's score.")
+    is_launch = models.BooleanField(default=False, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name_plural = "Categories"
+        ordering = ["name"]
+        indexes = [models.Index(fields=["is_launch"])]
+
+    def __str__(self):
+        return f"{self.name} ({self.slug})"
+
+
+class PageCategory(models.Model):
+    page = models.ForeignKey("accounts.InstagramPage", on_delete=models.CASCADE, related_name="page_categories")
+    category = models.ForeignKey(Category, on_delete=models.CASCADE, related_name="page_categories")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["page", "category"], name="uniq_page_category")]
+        ordering = ["page__name", "category__name"]
+
+    def __str__(self):
+        return f"{self.page} — {self.category}"
+
+
+class RoutingConfig(models.Model):
+    """Editable scoring weights, thresholds and routing limits (singleton)."""
+
+    RECURRING_FIRST = "first"
+    RECURRING_ALL = "all"
+    RECURRING_CHOICES = [(RECURRING_FIRST, "First occurrence only"), (RECURRING_ALL, "Every occurrence")]
+
+    weight_luma_category = models.PositiveIntegerField(default=40)
+    weight_title_keyword = models.PositiveIntegerField(default=20)
+    weight_description_keyword = models.PositiveIntegerField(default=10)
+    weight_tag = models.PositiveIntegerField(default=10)
+    weight_host_history = models.PositiveIntegerField(default=20)
+    threshold_routed = models.PositiveIntegerField(default=70)
+    threshold_review = models.PositiveIntegerField(default=40)
+    max_pages_per_event = models.PositiveIntegerField(default=2)
+    recurring_policy = models.CharField(max_length=10, choices=RECURRING_CHOICES, default=RECURRING_FIRST)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Routing configuration"
+        verbose_name_plural = "Routing configuration"
+
+    @classmethod
+    def load(cls):
+        config, _ = cls.objects.get_or_create(pk=1)
+        return config
+
+    def __str__(self):
+        return "Routing configuration"
+
+
+class BlocklistKeyword(models.Model):
+    keyword = models.CharField(max_length=255, unique=True)
+    reason = models.CharField(max_length=500, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["keyword"]
+
+    def __str__(self):
+        return self.keyword
+
+
+class RoutingRule(models.Model):
+    page = models.ForeignKey("accounts.InstagramPage", on_delete=models.CASCADE, related_name="routing_rules")
+    name = models.CharField(max_length=255)
+    conditions = models.JSONField(default=dict, blank=True)
+    enabled = models.BooleanField(default=True, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["page__name", "name"]
+
+    def __str__(self):
+        return f"{self.page}: {self.name}"
+
+
+class RoutingDecision(models.Model):
+    OUTCOME_ROUTED = "routed"
+    OUTCOME_REVIEW = "review"
+    OUTCOME_SKIPPED = "skipped"
+    OUTCOME_CHOICES = [
+        (OUTCOME_ROUTED, "Routed"),
+        (OUTCOME_REVIEW, "Needs review"),
+        (OUTCOME_SKIPPED, "Skipped"),
+    ]
+
+    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="routing_decisions")
+    page = models.ForeignKey(
+        "accounts.InstagramPage", null=True, blank=True,
+        on_delete=models.CASCADE, related_name="routing_decisions",
+    )
+    outcome = models.CharField(max_length=20, choices=OUTCOME_CHOICES, db_index=True)
+    score = models.IntegerField(default=0)
+    reason = models.TextField(blank=True)
+    run_id = models.CharField(max_length=40, blank=True, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        indexes = [models.Index(fields=["event", "outcome"]), models.Index(fields=["page", "outcome"])]
+
+    def __str__(self):
+        return f"{self.event_id} → {self.page_id or '-'}: {self.outcome} ({self.score})"
+
+
+class Template(models.Model):
+    KIND_IMAGE = "image"
+    KIND_CAPTION = "caption"
+    KIND_CHOICES = [(KIND_IMAGE, "Image"), (KIND_CAPTION, "Caption")]
+
+    page = models.ForeignKey("accounts.InstagramPage", on_delete=models.CASCADE, related_name="templates")
+    kind = models.CharField(max_length=10, choices=KIND_CHOICES)
+    definition = models.JSONField(default=dict, blank=True)
+    is_active = models.BooleanField(default=True, db_index=True)
+    version = models.PositiveIntegerField(default=1)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["page__name", "kind", "-version"]
+        indexes = [models.Index(fields=["page", "kind", "is_active"])]
+
+    def __str__(self):
+        return f"{self.page} {self.kind} template v{self.version}"
+
+
+class SettingsVersion(models.Model):
+    model = models.CharField(max_length=100, db_index=True)
+    object_id = models.CharField(max_length=100, db_index=True)
+    snapshot = models.JSONField(default=dict)
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="settings_versions",
+    )
+    changed_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    note = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        ordering = ["-changed_at", "-pk"]
+
+    def __str__(self):
+        return f"{self.model}#{self.object_id} at {self.changed_at}"
+
+
+class Post(models.Model):
+    """A draft or later-stage post for one page and event (Spec 005 creates drafts)."""
+
+    STATE_DRAFT = "draft"
+    STATE_IN_REVIEW = "in_review"
+    STATE_APPROVED = "approved"
+    STATE_SCHEDULED = "scheduled"
+    STATE_HELD = "held"
+    STATE_PRACTICE_PUBLISHED = "practice_published"
+    STATE_REJECTED = "rejected"
+    STATE_EXPIRED = "expired"
+    STATE_FAILED = "failed"
+    STATE_CHOICES = [
+        (STATE_DRAFT, "Draft"),
+        (STATE_IN_REVIEW, "In review"),
+        (STATE_APPROVED, "Approved"),
+        (STATE_SCHEDULED, "Scheduled"),
+        (STATE_HELD, "Held"),
+        (STATE_PRACTICE_PUBLISHED, "Practice published"),
+        (STATE_REJECTED, "Rejected"),
+        (STATE_EXPIRED, "Expired"),
+        (STATE_FAILED, "Failed"),
+    ]
+
+    page = models.ForeignKey("accounts.InstagramPage", on_delete=models.CASCADE, related_name="posts")
+    event = models.ForeignKey(Event, null=True, blank=True, on_delete=models.CASCADE, related_name="posts")
+    state = models.CharField(max_length=30, choices=STATE_CHOICES, default=STATE_DRAFT, db_index=True)
+    image_url = models.CharField(max_length=500, blank=True)
+    caption = models.TextField(blank=True)
+    alt_text = models.TextField(blank=True)
+    scheduled_for = models.DateTimeField(null=True, blank=True, db_index=True)
+    event_snapshot = models.JSONField(default=dict, blank=True)
+    event_hash = models.CharField(max_length=64, blank=True)
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="approved_posts",
+    )
+    approved_at = models.DateTimeField(null=True, blank=True)
+    reject_reason = models.TextField(blank=True)
+    held_reason = models.TextField(blank=True)
+    error = models.TextField(blank=True)
+    container_id = models.CharField(max_length=255, blank=True)
+    ig_media_id = models.CharField(max_length=255, blank=True)
+    permalink = models.URLField(max_length=2000, blank=True)
+    is_roundup = models.BooleanField(default=False)
+    legacy = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["page", "event"], condition=models.Q(is_roundup=False),
+                name="uniq_page_event_single_post",
+            ),
+        ]
+        indexes = [models.Index(fields=["page", "state"])]
+
+    def __str__(self):
+        return f"{self.page} — {self.event or 'roundup'} [{self.state}]"

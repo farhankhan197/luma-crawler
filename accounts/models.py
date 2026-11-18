@@ -30,6 +30,17 @@ class InstagramPage(models.Model):
     slug = models.SlugField(max_length=100, unique=True)
     status = models.CharField(max_length=16, choices=STATUS_CHOICES, default=STATUS_PRACTICE)
 
+    # Routing settings used by Spec 005; Spec 006 extends the rest.
+    timezone = models.CharField(max_length=64, default="Asia/Kolkata")
+    language = models.CharField(max_length=16, default="en")
+    lead_min_days = models.PositiveIntegerField(default=1)
+    lead_max_days = models.PositiveIntegerField(default=45)
+    windows = models.JSONField(default=dict, blank=True)
+    geography = models.JSONField(
+        default=list, blank=True,
+        help_text="Country codes a page accepts, e.g. [\"IN\"]. Empty means no geography limit.",
+    )
+
     class Meta:
         ordering = ["name"]
 
