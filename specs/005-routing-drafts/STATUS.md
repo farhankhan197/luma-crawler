@@ -44,25 +44,26 @@ with the owner; the accuracy figure is pending owner labels.
 
 ## Accuracy (not accepted)
 
-Acceptance rule fixed before the owner-labelled rerun: at least **80% precision
-among auto-routed events**, measured on at least **30 owner-labelled auto-routed
-events**. The threshold must not be changed after seeing results.
+Acceptance rule revised by the owner on 2026-11-18, fixed before labelling: at
+least **80% precision among the 19 owner-labelled auto-routed Drafts**, i.e. at
+least **16 of 19 correct**. The earlier 30-event requirement is withdrawn. The
+threshold must not be changed after seeing results.
 
-The 19 real Drafts are the current auto-routed population. They are exported for
-owner labelling to `tests/fixtures/routing_review.csv`, with blank `owner_label`
-and `reason` columns. No accuracy figure is recorded as passed, and the earlier
-4/5 result on proposed labels is **not evidence**.
+The 19 real Drafts are the auto-routed population. They are exported for owner
+labelling to `tests/fixtures/routing_review.csv`, with blank `owner_label` and
+`reason` columns. No accuracy figure is recorded as passed, and the earlier 4/5
+result on proposed labels is **not evidence**.
 
 `tests/fixtures/routing_sample.csv` is a **smoke test only**, not the acceptance
-sample. See `tests/fixtures/README-routing-samples.md`.
+sample. The shadow set in `tests/fixtures/routing_shadow.csv` holds review-band
+events for qualitative context; it is **excluded from the precision figure**.
+See `tests/fixtures/README-routing-samples.md`.
 
-The current population is 19, short of the required 30. No settings were tuned
-and no Drafts were deleted; expansion options await owner approval.
+No routing settings were tuned and no Drafts were deleted.
 
 ## Owner decisions still open
 
 - Label the 19 rows in `tests/fixtures/routing_review.csv`.
-- Approve how to expand the labelled auto-routed sample from 19 to at least 30.
 - Supply branding for the two placeholder pages; see
   `specs/005-routing-drafts/BRANDING-TODO.md`.
 - Supply Instagram handles and credentials only in a later spec.

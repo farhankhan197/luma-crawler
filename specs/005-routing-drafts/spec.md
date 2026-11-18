@@ -13,10 +13,15 @@ Owner decisions already supplied:
   page). Seed the other Luma category slugs too; attach only these to pages.
 - Placeholder pages in Practice mode: "Tech Events (placeholder)" and
   "Cooking Events (placeholder)", neutral templates.
-- AC-005-09 accuracy target: 85% among auto-routed events, pending owner
-  corrections to `tests/fixtures/routing_sample.csv`.
-- Labelled sample: 50 real India events, stratified by category and score band,
-  with proposed labels and reasons.
+- AC-005-09 acceptance rule (revised by the owner on 2026-11-18): at least 80%
+  precision among the 19 owner-labelled auto-routed Drafts, i.e. at least 16 of
+  19 correct. The 30-event requirement was withdrawn. The threshold is fixed
+  before labelling and must not be changed after seeing results.
+- `tests/fixtures/routing_sample.csv` is a smoke test only, not the acceptance
+  sample.
+- The owner labels the 19 rows in `tests/fixtures/routing_review.csv`. A
+  separate shadow set of review-band events is for qualitative context only and
+  is excluded from the precision calculation.
 - Image renderer: headless Chromium through Playwright, with bundled Noto Sans
   and Noto Sans Devanagari fonts.
 

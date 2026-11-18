@@ -7,10 +7,11 @@
   can edit names, keywords and hashtags on the Categories page; no crawl was
   made to refresh them.
 - AC-005-09 is not accepted. `routing_sample.csv` is a smoke test only; its
-  4/5 result on proposed labels is not evidence. The acceptance rule, fixed
-  before the owner-labelled rerun, is at least 80% precision among auto-routed
-  events measured on at least 30 owner-labelled auto-routed events. The
-  acceptance sample for those labels is `tests/fixtures/routing_review.csv`.
+  4/5 result on proposed labels is not evidence. The acceptance rule, revised
+  by the owner on 2026-11-18 and fixed before labelling, is at least 80%
+  precision among the 19 owner-labelled auto-routed Drafts (at least 16 of 19).
+  The acceptance sample is `tests/fixtures/routing_review.csv`; the shadow set
+  in `tests/fixtures/routing_shadow.csv` is excluded from the figure.
 - Default routing weights and thresholds were tuned for the collected data,
   which currently has no Luma categories or tags: title 30, description 15,
   tag 10, Luma category 40, host history 20; routed at 60 and review at 30.
