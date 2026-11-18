@@ -52,6 +52,7 @@ class InstagramPage(models.Model):
     manual_publish = models.BooleanField(default=False)
     tagging_enabled = models.BooleanField(default=False)
     bio_page_enabled = models.BooleanField(default=False)
+    encrypted_token = models.TextField(blank=True, default="")
 
     class Meta:
         ordering = ["name"]

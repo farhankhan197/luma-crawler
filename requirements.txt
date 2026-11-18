@@ -10,6 +10,7 @@ cryptography>=42,<51
 
 # Async helpers
 twisted>=23.0
+gunicorn>=21.2,<23
 
 # Utilities
 python-dateutil>=2.9

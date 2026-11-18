@@ -67,10 +67,14 @@
       {% if can_manage_proxies %}<a href="{% url 'accounts:proxies' %}">Proxies</a>{% endif %}
       {% if is_platform_admin or can_view_audit_log %}
       <p class="nav-group">Administration</p>
+      {% if is_platform_admin %}<a href="{% url 'accounts:system_health' %}">Health</a>{% endif %}
+      {% if is_platform_admin %}<a href="{% url 'accounts:system_backups' %}">Backups</a>{% endif %}
+      {% if is_platform_admin %}<a href="{% url 'accounts:system_settings' %}">System settings</a>{% endif %}
       {% if is_platform_admin %}<a href="{% url 'accounts:users' %}">Users</a>{% endif %}
       {% if can_view_audit_log %}<a href="{% url 'accounts:audit_log' %}">Audit log</a>{% endif %}
       {% endif %}
       <p class="nav-group">Account</p>
+      <a href="{% url 'accounts:notifications' %}">Notifications</a>
       <a href="{% url 'accounts:my_account' %}">My account</a>
     </nav>
     <form method="get" action="{% url 'accounts:home' %}" aria-label="Page switcher">

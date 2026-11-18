@@ -1,0 +1,65 @@
+{% extends "accounts/base.html" %}
+
+{% block title %}Notifications · Platform{% endblock %}
+{% block breadcrumb %}Notifications{% endblock %}
+
+{% block content %}
+<div class="notifications-container" style="max-width: 800px; margin: 0 auto;">
+  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
+    <div>
+      <h1 style="margin: 0 0 .25rem 0;">Notifications</h1>
+      <p style="color: #64748b; margin: 0;">In-app review digests, immediate hold notices, and critical system alerts.</p>
+    </div>
+    {% if unread_count > 0 %}
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="mark_all_read">
+        <button type="submit" style="padding: .4rem .8rem; background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; border-radius: .25rem; font-size: .85rem; cursor: pointer;">
+          Mark all as read
+        </button>
+      </form>
+    {% endif %}
+  </div>
+
+  <div style="display: grid; gap: 1rem;">
+    {% for notif in notifications %}
+      <div style="background: white; border: 1px solid {% if not notif.read_at %}#93c5fd{% else %}#e2e8f0{% endif %}; border-radius: .5rem; padding: 1.25rem; display: flex; justify-content: space-between; align-items: flex-start; box-shadow: 0 1px 2px rgba(0,0,0,0.05);">
+        <div>
+          <div style="display: flex; align-items: center; gap: .5rem; margin-bottom: .25rem;">
+            <span style="font-size: .75rem; font-weight: 700; text-transform: uppercase; padding: .15rem .45rem; border-radius: .25rem;
+              {% if notif.kind == 'held' %}background: #ffedd5; color: #c2410c;
+              {% elif notif.kind == 'failed' %}background: #fee2e2; color: #b91c1c;
+              {% elif notif.kind == 'emergency_stop' %}background: #fef2f2; color: #991b1b;
+              {% else %}background: #f1f5f9; color: #475569;{% endif %}">
+              {{ notif.get_kind_display }}
+            </span>
+            <span style="color: #94a3b8; font-size: .8rem;">{{ notif.created_at|date:"d M Y H:i" }}</span>
+            {% if not notif.read_at %}
+              <span style="width: 8px; height: 8px; background: #2563eb; border-radius: 50%; display: inline-block;"></span>
+            {% endif %}
+          </div>
+          <p style="margin: .5rem 0 0 0; color: #1e293b; font-size: .95rem; white-space: pre-wrap;">{{ notif.body }}</p>
+          {% if notif.post %}
+            <div style="margin-top: .5rem;">
+              <a href="{% url 'accounts:post_detail' post_id=notif.post.id %}" style="font-size: .85rem; color: #2563eb; text-decoration: none;">View Post #{{ notif.post.id }} →</a>
+            </div>
+          {% endif %}
+        </div>
+
+        {% if not notif.read_at %}
+          <form method="post" style="margin-left: 1rem;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="mark_read">
+            <input type="hidden" name="notification_id" value="{{ notif.id }}">
+            <button type="submit" style="background: none; border: none; color: #64748b; font-size: .8rem; cursor: pointer; padding: 0;">Mark read</button>
+          </form>
+        {% endif %}
+      </div>
+    {% empty %}
+      <div style="background: white; border: 1px solid #e2e8f0; border-radius: .5rem; padding: 3rem; text-align: center; color: #64748b;">
+        <p style="margin: 0;">No notifications found.</p>
+      </div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

@@ -2,35 +2,66 @@ version: '3.9'
 
 services:
   db:
-    image: postgres:15
+    image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: luma_crawler
-      POSTGRES_USER: luma
-      POSTGRES_PASSWORD: luma
-    ports:
-      - '5432:5432'
+      POSTGRES_DB: ${POSTGRES_DB:-luma_crawler}
+      POSTGRES_USER: ${POSTGRES_USER:-luma}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-luma_secure_password_replace}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U luma']
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-luma} -d ${POSTGRES_DB:-luma_crawler}"]
       interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 5
 
-  app:
+  web:
     build: .
+    restart: unless-stopped
+    command: gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 120
     env_file: .env
     depends_on:
       db:
         condition: service_healthy
     volumes:
-      - .:/app
-    working_dir: /app
-    command: >
-      sh -c 'python manage.py migrate &&
-             python manage.py seed_frontier &&
-             python manage.py crawl_luma'
+      - static_volume:/app/staticfiles
+      - media_volume:/app/media
+      - backup_volume:/var/backups/luma_crawler
+    expose:
+      - "8000"
+
+  scheduler:
+    build: .
+    restart: unless-stopped
+    command: python manage.py run_scheduler --interval 30
+    env_file: .env
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - media_volume:/app/media
+      - backup_volume:/var/backups/luma_crawler
+
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - static_volume:/app/staticfiles:ro
+      - media_volume:/app/media:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
 
 volumes:
   pgdata:
+  static_volume:
+  media_volume:
+  backup_volume:
+  caddy_data:
+  caddy_config:

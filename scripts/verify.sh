@@ -25,7 +25,7 @@ else
   )
 fi
 if ((${#changed_python_files[@]})); then
-  "$RUFF_BIN" check --select E4,E7,E9,F --per-file-ignores 'config/settings.py:E402' "${changed_python_files[@]}"
+  "$RUFF_BIN" check --select E4,E7,E9,F --per-file-ignores 'config/settings.py:E402' --per-file-ignores 'scratch/*:E402' "${changed_python_files[@]}"
 else
   echo "Ruff: no changed Python files to check."
 fi

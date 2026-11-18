@@ -1,0 +1,46 @@
+{% extends "accounts/base.html" %}
+
+{% block title %}System Health · Platform{% endblock %}
+{% block breadcrumb %}System / Health{% endblock %}
+
+{% block content %}
+<div class="system-health-container">
+  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
+    <h1>System Health</h1>
+    <div>
+      {% if overall_healthy %}
+        <span style="background: #dcfce7; color: #15803d; padding: .4rem .8rem; border-radius: .25rem; font-weight: 700; border: 1px solid #86efac;">
+          ● ALL SYSTEMS OPERATIONAL
+        </span>
+      {% else %}
+        <span style="background: #fee2e2; color: #b91c1c; padding: .4rem .8rem; border-radius: .25rem; font-weight: 700; border: 1px solid #fca5a5;">
+          ● ATTENTION REQUIRED
+        </span>
+      {% endif %}
+    </div>
+  </div>
+
+  <p style="color: #64748b; margin-bottom: 2rem;">
+    Real-time status checks across application services, background jobs, storage, and database.
+  </p>
+
+  <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 1.25rem;">
+    {% for name, check in checks %}
+      <div style="background: white; border: 1px solid #e2e8f0; border-radius: .5rem; padding: 1.25rem; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: .75rem;">
+          <h3 style="margin: 0; font-size: 1.05rem; color: #1e293b;">{{ name }}</h3>
+          <span style="display: inline-flex; align-items: center; gap: .35rem; padding: .2rem .6rem; border-radius: 1rem; font-size: .8rem; font-weight: 700;
+            {% if check.light == 'green' %}background: #dcfce7; color: #15803d;
+            {% elif check.light == 'yellow' %}background: #fef3c7; color: #b45309;
+            {% else %}background: #fee2e2; color: #b91c1c;{% endif %}">
+            <span style="font-size: .6rem;">●</span> {{ check.label }}
+          </span>
+        </div>
+        <p style="margin: 0; color: #64748b; font-size: .85rem; line-height: 1.5;">
+          {{ check.detail }}
+        </p>
+      </div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

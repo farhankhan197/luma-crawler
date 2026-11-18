@@ -1,0 +1,55 @@
+{% extends "accounts/base.html" %}
+
+{% block title %}System Settings · Platform{% endblock %}
+{% block breadcrumb %}System / Settings{% endblock %}
+
+{% block content %}
+<div class="system-settings-container" style="max-width: 750px; margin: 0 auto;">
+  <h1>System Settings & Alert Configuration</h1>
+  <p style="color: #64748b; margin-bottom: 2rem;">
+    Platform-wide alerting channels, data retention periods, and default thresholds. Sensitive credentials remain encrypted and masked.
+  </p>
+
+  <form method="post" style="background: white; border: 1px solid #e2e8f0; border-radius: .5rem; padding: 1.5rem; display: grid; gap: 1.5rem;">
+    {% csrf_token %}
+
+    <div>
+      <label for="retention_days" style="display: block; font-weight: 600; margin-bottom: .25rem;">Event Raw JSON Retention Period (days):</label>
+      <input type="number" name="retention_days" id="retention_days" value="{{ retention_days }}" min="30" max="730" required style="width: 100%; padding: .5rem; border: 1px solid #cbd5e1; border-radius: .25rem;">
+      <span style="font-size: .8rem; color: #64748b;">Past events older than this period have their raw HTML/JSON pruned during nightly cleanup while preserving typed fields and snapshots.</span>
+    </div>
+
+    <div>
+      <label for="alert_recipients" style="display: block; font-weight: 600; margin-bottom: .25rem;">Alert Email Recipients:</label>
+      <input type="text" name="alert_recipients" id="alert_recipients" value="{{ alert_recipients }}" placeholder="ops@example.com, admin@example.com" style="width: 100%; padding: .5rem; border: 1px solid #cbd5e1; border-radius: .25rem;">
+      <span style="font-size: .8rem; color: #64748b;">Comma-separated list of emails receiving critical alerts (crawl failure, disk full, missing heartbeat).</span>
+    </div>
+
+    <div>
+      <label style="display: block; font-weight: 600; margin-bottom: .25rem;">Alert Webhook URL (Slack, Discord, Telegram):</label>
+      <input type="text" value="{{ masked_webhook }}" readonly style="width: 100%; padding: .5rem; border: 1px solid #e2e8f0; background: #f8fafc; border-radius: .25rem; color: #64748b; font-family: monospace;">
+      <span style="font-size: .8rem; color: #64748b;">Configured via <code>ALERT_WEBHOOK_URL</code> in environment. Always masked for safety.</span>
+    </div>
+
+    <div>
+      <label style="display: block; font-weight: 600; margin-bottom: .25rem;">Field Encryption Key (Fernet):</label>
+      <input type="text" value="{{ masked_encryption_key }}" readonly style="width: 100%; padding: .5rem; border: 1px solid #e2e8f0; background: #f8fafc; border-radius: .25rem; color: #64748b; font-family: monospace;">
+      <span style="font-size: .8rem; color: #64748b;">Key is held securely in server environment. Rotate via <code>manage.py rotate_encryption_key</code>.</span>
+    </div>
+
+    <div style="border-top: 1px solid #e2e8f0; padding-top: 1.25rem;">
+      <h3 style="margin-top: 0; font-size: 1rem;">Default Scheduling Thresholds</h3>
+      <ul style="list-style: none; padding: 0; margin: 0; font-size: .9rem; line-height: 1.8; color: #475569;">
+        <li>Default daily post cap: <strong>{{ default_daily_cap }} posts / day</strong></li>
+        <li>Default minimum gap between posts: <strong>{{ default_min_gap }} minutes</strong></li>
+        <li>Scheduler heartbeat timeout limit: <strong>5 minutes</strong></li>
+        <li>Critical disk usage threshold: <strong>85%</strong></li>
+      </ul>
+    </div>
+
+    <div style="display: flex; justify-content: flex-end; border-top: 1px solid #e2e8f0; padding-top: 1.25rem;">
+      <button type="submit" style="padding: .5rem 1.25rem; background: #2563eb; color: white; border: none; border-radius: .25rem; font-weight: 600; cursor: pointer;">Save Settings</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

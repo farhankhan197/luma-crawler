@@ -1,0 +1,28 @@
+{
+    # Global options
+    # email {$ACME_EMAIL:admin@example.com}
+}
+
+{$DOMAIN_NAME:localhost} {
+    # Static files served directly by Caddy
+    handle_path /static/* {
+        root * /app/staticfiles
+        file_server
+    }
+
+    # Media files served directly by Caddy
+    handle_path /media/* {
+        root * /app/media
+        file_server
+    }
+
+    # Reverse proxy to Gunicorn web application
+    handle {
+        reverse_proxy web:8000 {
+            header_up Host {host}
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+        }
+    }
+}

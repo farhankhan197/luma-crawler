@@ -9,6 +9,7 @@ from accounts import quality_views
 from accounts import routing_views
 from accounts import post_views
 from accounts import page_mgmt_views
+from accounts import system_views
 
 
 app_name = "accounts"
@@ -64,4 +65,9 @@ urlpatterns = [
     path("pages/<slug:slug>/team/", page_mgmt_views.page_team, name="page_team"),
     path("posts/", page_mgmt_views.all_posts, name="all_posts"),
     path("calendar/", page_mgmt_views.page_calendar, name="calendar"),
+    path("system/health/", system_views.health, name="system_health"),
+    path("system/settings/", system_views.system_settings_view, name="system_settings"),
+    path("system/backups/", system_views.backups_view, name="system_backups"),
+    path("system/backups/<str:filename>/download/", system_views.download_backup, name="download_backup"),
+    path("notifications/", system_views.notifications_view, name="notifications"),
 ]

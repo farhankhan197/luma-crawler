@@ -1,0 +1,17 @@
+{% extends "accounts/base.html" %}
+
+{% block title %}Page Not Found · Platform{% endblock %}
+{% block breadcrumb %}404 Not Found{% endblock %}
+
+{% block content %}
+<div style="max-width: 600px; margin: 4rem auto; text-align: center; background: white; border: 1px solid #e2e8f0; border-radius: .5rem; padding: 3rem;">
+  <div style="font-size: 3rem; margin-bottom: 1rem;">🔍</div>
+  <h1 style="margin: 0 0 .5rem 0;">Page Not Found</h1>
+  <p style="color: #64748b; margin-bottom: 2rem;">
+    The requested page or resource could not be found. It may have been moved, deleted, or you might not have permission to view it.
+  </p>
+  <a href="{% url 'accounts:home' %}" style="display: inline-block; padding: .5rem 1.25rem; background: #2563eb; color: white; border-radius: .25rem; text-decoration: none; font-weight: 600;">
+    Return to Home
+  </a>
+</div>
+{% endblock %}

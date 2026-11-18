@@ -11,7 +11,7 @@ django.setup()
 
 from django.core.management import call_command
 from django.conf import settings
-from django.db import connection, connections
+from django.db import connections
 
 def get_counts(db_path):
     con = sqlite3.connect(db_path)
@@ -52,9 +52,8 @@ def run_proof():
     forward_counts = get_counts(proof_db)
     print("Post-forward counts:", forward_counts)
 
-    print("\n3. Reversing migrations on disposable copy (lumacrawl -> 0015, accounts -> 0003)...")
-    call_command("migrate", "lumacrawl", "0015", interactive=False)
-    call_command("migrate", "accounts", "0003", interactive=False)
+    print("\n3. Reversing migrations on disposable copy (accounts -> 0004)...")
+    call_command("migrate", "accounts", "0004", interactive=False)
     reverse_counts = get_counts(proof_db)
     print("Post-reverse counts:", reverse_counts)
 
