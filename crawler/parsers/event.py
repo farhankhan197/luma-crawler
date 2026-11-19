@@ -12,8 +12,9 @@ Real structure:
   Note: event details may be nested under .event sub-dict OR flat in .data
 """
 from __future__ import annotations
+
 import logging
-from datetime import datetime, timezone as dt_timezone
+from datetime import UTC, datetime
 from typing import Any
 
 import dateutil.parser
@@ -263,10 +264,10 @@ def _parse_dt(value) -> datetime | None:
         return None
     if isinstance(value, (int, float)):
         ts = value / 1000 if value > 1e10 else value
-        return datetime.fromtimestamp(ts, tz=dt_timezone.utc)
+        return datetime.fromtimestamp(ts, tz=UTC)
     if isinstance(value, str):
         try:
-            return dateutil.parser.parse(value).astimezone(dt_timezone.utc)
+            return dateutil.parser.parse(value).astimezone(UTC)
         except (TypeError, ValueError, OverflowError):
             return None
     return None

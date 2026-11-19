@@ -9,8 +9,9 @@ Host page real structure:
     .event_attended_count
 """
 from __future__ import annotations
+
 import logging
-from datetime import timezone
+from datetime import UTC
 from typing import Any
 
 import dateutil.parser
@@ -26,6 +27,8 @@ def parse_host(next_data: dict, *, api_data=None, open_graph=None) -> dict:
     initial = page_props.get("initialData", {})
 
     user_raw = initial.get("user", {}) or api_data or {}
+    if isinstance(user_raw, dict) and "user" in user_raw and isinstance(user_raw["user"], dict):
+        user_raw = user_raw["user"]
     if not user_raw:
         partial = True
 
@@ -160,7 +163,7 @@ def _parse_dt(value):
         return None
     try:
         dt = dateutil.parser.parse(value) if isinstance(value, str) else value
-        return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt
+        return dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt
     except (TypeError, ValueError, OverflowError):
         return None
 
