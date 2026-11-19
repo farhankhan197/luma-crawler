@@ -119,3 +119,21 @@ tests/test_spec007a_retention.py::test_retention_exempts_backfilled_events PASSE
 - Verified that historical backfill events (`is_backfilled=True`) older than 180 days are exempted and retain their complete `raw_json` payloads intact.
 - Verified that recent events within retention cutoff remain untouched.
 - Verified that the `--include-backfilled` flag enables operators to override the exemption when explicitly requested.
+
+---
+
+## 6. Task 6 Evidence: Incomplete Depth Truncation Report (`REQ-007A-07`, `AC-007A-11`)
+
+Executed `pytest tests/test_spec007a_backfill_report.py -v`:
+```text
+tests/test_spec007a_backfill_report.py::test_backfill_report_summary PASSED [ 33%]
+tests/test_spec007a_backfill_report.py::test_backfill_report_incomplete_depth_text_and_json PASSED [ 66%]
+tests/test_spec007a_backfill_report.py::test_backfill_report_custom_depth_threshold PASSED [100%]
+======================== 3 passed, 1 warning in 1.50s =========================
+```
+- Verified `backfill_report` summary overview (total hosts, complete, incomplete).
+- Verified `backfill_report --incomplete-depth` text output: prints formatted table with Host Slug, Kind, API ID, Reached Depth, Events Found, and Truncation Reason.
+- Verified exclusion of hosts that have completed past events sweep (`past_events_complete=True`).
+- Verified `backfill_report --incomplete-depth --json` emits valid JSON schema.
+- Verified `--depth-threshold <int>` argument filtering.
+
