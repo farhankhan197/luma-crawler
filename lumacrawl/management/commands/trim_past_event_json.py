@@ -14,10 +14,16 @@ class Command(BaseCommand):
             default=None,
             help="Retention period in days (defaults to EVENT_RAW_JSON_RETENTION_DAYS or 180).",
         )
+        parser.add_argument(
+            "--include-backfilled",
+            action="store_true",
+            help="Also trim raw_json on backfilled events (exempt by default).",
+        )
 
     def handle(self, *args, **options):
         days = options.get("days")
-        trimmed = trim_past_event_json(retention_days=days)
+        include_backfilled = options.get("include_backfilled", False)
+        trimmed = trim_past_event_json(retention_days=days, include_backfilled=include_backfilled)
         self.stdout.write(
             self.style.SUCCESS(f"Successfully trimmed raw JSON on {trimmed} past event(s).")
         )

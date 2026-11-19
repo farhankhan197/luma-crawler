@@ -13,8 +13,8 @@
 | **Task 1** | Schema migration: `cursor`, `cursor_resets`, `is_backfilled`, compound indexes | `13ac71f` | Verified forward/reverse/forward on scratch DB; 100% row count preservation |
 | **Task 2** | Profile parser whitelisting & minification (`raw_json = {}`) | `fd30536` | Verified in `tests/test_spec007a_profile_whitelist.py` (2 passed) |
 | **Task 3** | Snowball routing, tombstone matching by `luma_id`, pagination, cursor reset on 400 | `afbcd28` | Verified in `tests/test_spec007a_routing_snowball.py` (9 passed) |
-| **Task 4** | Purge host semantics, full non-tombstone field clearance, Event & EventSnapshot raw_json scrubbing | *Pending commit* | Verified in `tests/test_spec007a_purge_scrubbing.py` (3 passed) |
-| **Task 5** | Retention job exemption for backfilled events | *Pending* | Retention unit tests |
+| **Task 4** | Purge host semantics, full non-tombstone field clearance, Event & EventSnapshot raw_json scrubbing | `4556a6d` | Verified in `tests/test_spec007a_purge_scrubbing.py` (3 passed) |
+| **Task 5** | Retention job exemption for backfilled events | *Pending commit* | Verified in `tests/test_spec007a_retention.py` (1 passed) |
 | **Task 6** | Incomplete depth truncation reporting command | *Pending* | CLI tests |
 | **Task 7** | Stage 1 fixture test suite & full verification | *Pending* | `verify.sh` clean pass |
 
@@ -105,3 +105,17 @@ tests/test_spec007a_purge_scrubbing.py::test_tombstone_blocks_snowball_recollect
 - Verified that calendar-attached events (`evt-calendar-attached-2`) and co-hosted events (`evt-cohosted-3`) are preserved.
 - Verified that `event.raw_json` and all `EventSnapshot.raw_json` copies are scrubbed: full-text substring search across `json.dumps(raw_json)` yielded 0 occurrences of the purged host's `luma_id`, `username`, and `name`.
 - Verified that `FrontierPipeline` and `HostPipeline` match tombstones by `luma_id` and block snowball re-collection.
+
+---
+
+## 5. Task 5 Evidence: Retention Job Exemption for Backfilled Events (`REQ-007A-08`, `AC-007A-06`)
+
+Executed `pytest tests/test_spec007a_retention.py -v`:
+```text
+tests/test_spec007a_retention.py::test_retention_exempts_backfilled_events PASSED [100%]
+======================== 1 passed in 1.41s =========================
+```
+- Verified that `trim_past_event_json(retention_days=180)` trims `raw_json` on regular past events (`is_backfilled=False`) older than the 180-day cutoff.
+- Verified that historical backfill events (`is_backfilled=True`) older than 180 days are exempted and retain their complete `raw_json` payloads intact.
+- Verified that recent events within retention cutoff remain untouched.
+- Verified that the `--include-backfilled` flag enables operators to override the exemption when explicitly requested.
