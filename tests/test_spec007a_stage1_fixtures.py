@@ -305,11 +305,11 @@ def test_stage1_snowball_discovery_and_tombstone_protection():
 
 @pytest.mark.django_db
 def test_stage1_frontier_query_performance_benchmark():
-    """AC-007A-12: Frontier candidate query execution latency on indexed dataset is < 250ms (p95 < 500ms)."""
+    """AC-007A-12: Frontier candidate query execution latency on 100,000 indexed targets is < 250ms (p95 < 500ms)."""
     now = timezone.now()
     batch_targets = []
-    # Seed 10,000 targets across mixed statuses and priorities
-    for i in range(10000):
+    # Seed 100,000 targets across mixed statuses and priorities
+    for i in range(100000):
         status = CrawlTarget.STATUS_PENDING if i % 2 == 0 else CrawlTarget.STATUS_DONE
         kind = CrawlTarget.KIND_CALENDAR_HISTORY if i % 3 == 0 else CrawlTarget.KIND_EVENT
         priority = -10 if kind == CrawlTarget.KIND_CALENDAR_HISTORY else 50
@@ -323,7 +323,7 @@ def test_stage1_frontier_query_performance_benchmark():
                 next_attempt_at=now,
             )
         )
-    CrawlTarget.objects.bulk_create(batch_targets, batch_size=2000)
+    CrawlTarget.objects.bulk_create(batch_targets, batch_size=10000)
 
     # Benchmark frontier candidate query: order by -priority, depth, next_attempt_at
     latencies = []
@@ -340,7 +340,14 @@ def test_stage1_frontier_query_performance_benchmark():
     latencies.sort()
     avg_ms = sum(latencies) / len(latencies)
     p95_ms = latencies[int(len(latencies) * 0.95)]
+    min_ms = latencies[0]
+    max_ms = latencies[-1]
+    print(
+        f"\n[BENCHMARK 100,000 TARGETS] Min: {min_ms:.2f}ms | Avg: {avg_ms:.2f}ms | "
+        f"p95: {p95_ms:.2f}ms | Max: {max_ms:.2f}ms (Threshold: < 250ms avg, < 500ms p95)"
+    )
 
     # AC-007A-12 thresholds: average < 250ms, p95 < 500ms
     assert avg_ms < 250.0, f"Average query latency {avg_ms:.2f}ms exceeded 250ms threshold"
+    assert p95_ms < 500.0, f"p95 query latency {p95_ms:.2f}ms exceeded 500ms threshold"
     assert p95_ms < 500.0, f"p95 query latency {p95_ms:.2f}ms exceeded 500ms threshold"

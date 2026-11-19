@@ -98,8 +98,8 @@ def parse_event(next_data: dict, *, api_data=None, open_graph=None, ld_json=None
         "country": (_first(location, "country_code", "country") or
                    _first(geo, "country_code", "country") or
                    _first(event_raw, "country_code", "country") or ""),
-        "lat": _float_or_none(_first(geo, "lat", "latitude") or _first(event_raw.get("coordinate") or {}, "latitude") or _first(location, "latitude")),
-        "lng": _float_or_none(_first(geo, "lng", "longitude") or _first(event_raw.get("coordinate") or {}, "longitude") or _first(location, "longitude")),
+        "lat": _float_or_none(_first(geo, "lat", "latitude") or _first(event_raw.get("coordinate") or {}, "latitude") or _first(location, "latitude") or _first(event_raw, "latitude", "lat")),
+        "lng": _float_or_none(_first(geo, "lng", "longitude") or _first(event_raw.get("coordinate") or {}, "longitude") or _first(location, "longitude") or _first(event_raw, "longitude", "lng")),
         "is_free": _bool_or_none(_first(event_raw, "is_free", "free")),
         "price_min": price_info["min"],
         "price_max": price_info["max"],

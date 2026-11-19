@@ -60,16 +60,21 @@ class LumaSpider(scrapy.Spider):
         only="",
         dry_run=False,
         crawl_run_id=None,
+        event_cap=0,
+        request_budget=0,
         **kwargs,
     ):
         super().__init__(**kwargs)
         self.max_depth = int(max_depth)
         self.max_pages = int(max_pages)
+        self.event_cap = int(event_cap) if event_cap else 0
+        self.request_budget = int(request_budget) if request_budget else 0
         self.city_filter = str(city)
         self.only_filter = str(only)
         self.dry_run = str(dry_run).lower() in ("true", "1", "yes")
         self.crawl_run_id = int(crawl_run_id) if crawl_run_id else None
         self._pages_fetched = 0
+        self._requests_issued = 0
         self._new_events = 0
         self._changed_events = 0
         self._new_hosts = 0
@@ -175,6 +180,14 @@ class LumaSpider(scrapy.Spider):
 
         if self.max_pages and self._pages_fetched >= self.max_pages:
             logger.info("max_pages=%d reached, stopping", self.max_pages)
+            return
+
+        if self.event_cap and self._new_events >= self.event_cap:
+            logger.info("event_cap=%d reached, stopping", self.event_cap)
+            return
+
+        if self.request_budget and self._requests_issued >= self.request_budget:
+            logger.info("request_budget=%d reached, stopping", self.request_budget)
             return
 
         batch_size = int(getattr(settings, "FRONTIER_BATCH_SIZE", 50))
@@ -295,6 +308,13 @@ class LumaSpider(scrapy.Spider):
                 logger.info("[DRY RUN] Would fetch: %s", target.url)
                 CrawlTarget.objects.filter(id=target.id).update(status=CrawlTarget.STATUS_DONE)
                 continue
+
+            if self.request_budget and self._requests_issued >= self.request_budget:
+                logger.info("request_budget=%d reached, stopping batch yield", self.request_budget)
+                CrawlTarget.objects.filter(id=target.id).update(status=CrawlTarget.STATUS_PENDING)
+                break
+
+            self._requests_issued += 1
 
             if target.kind in (CrawlTarget.KIND_CALENDAR_HISTORY, CrawlTarget.KIND_PROFILE_HISTORY):
                 route = "calendar" if target.kind == CrawlTarget.KIND_CALENDAR_HISTORY else "profile"
@@ -712,6 +732,7 @@ class LumaSpider(scrapy.Spider):
             item["source_url"] = source_url
             if is_backfilled:
                 item["is_backfilled"] = True
+            self._new_events += 1
             yield item
             yield from self._enqueue_swept_event_detail(event, source_url, depth)
             yield from self._enqueue_event_relations(event, source_url, depth, is_backfilled=is_backfilled)
@@ -721,10 +742,33 @@ class LumaSpider(scrapy.Spider):
             if target_id:
                 from lumacrawl.models import CrawlTarget
                 CrawlTarget.objects.filter(pk=target_id).update(cursor=next_cursor)
+
+            if self.event_cap and self._new_events >= self.event_cap:
+                logger.info("event_cap=%d reached during sweep, stopping next page pagination", self.event_cap)
+                if target_id:
+                    from lumacrawl.models import CrawlTarget
+                    CrawlTarget.objects.filter(pk=target_id).update(status=CrawlTarget.STATUS_PENDING)
+                return
+
+            if self.max_pages and self._pages_fetched >= self.max_pages:
+                logger.info("max_pages=%d reached during sweep, stopping next page pagination", self.max_pages)
+                if target_id:
+                    from lumacrawl.models import CrawlTarget
+                    CrawlTarget.objects.filter(pk=target_id).update(status=CrawlTarget.STATUS_PENDING)
+                return
+
+            if self.request_budget and self._requests_issued >= self.request_budget:
+                logger.info("request_budget=%d reached during sweep, stopping next page pagination", self.request_budget)
+                if target_id:
+                    from lumacrawl.models import CrawlTarget
+                    CrawlTarget.objects.filter(pk=target_id).update(status=CrawlTarget.STATUS_PENDING)
+                return
+
             next_meta = {k: v for k, v in meta.items() if not k.startswith("download_")}
             next_meta["sweep_page"] = int(meta.get("sweep_page", 1)) + 1
             next_meta["pagination_cursor"] = next_cursor
             next_meta["is_cursor_pagination"] = True
+            self._requests_issued += 1
             yield scrapy.Request(
                 url=host_sweep_api_url(route, api_id, period, next_cursor),
                 callback=self.parse,
