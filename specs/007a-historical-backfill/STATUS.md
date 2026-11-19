@@ -14,9 +14,11 @@
 | **Task 2** | Profile parser whitelisting & minification (`raw_json = {}`) | `fd30536` | Verified in `tests/test_spec007a_profile_whitelist.py` (2 passed) |
 | **Task 3** | Snowball routing, tombstone matching by `luma_id`, pagination, cursor reset on 400 | `afbcd28` | Verified in `tests/test_spec007a_routing_snowball.py` (9 passed) |
 | **Task 4** | Purge host semantics, full non-tombstone field clearance, Event & EventSnapshot raw_json scrubbing | `4556a6d` | Verified in `tests/test_spec007a_purge_scrubbing.py` (3 passed) |
-| **Task 5** | Retention job exemption for backfilled events | *Pending commit* | Verified in `tests/test_spec007a_retention.py` (1 passed) |
-| **Task 6** | Incomplete depth truncation reporting command | *Pending* | CLI tests |
-| **Task 7** | Stage 1 fixture test suite & full verification | *Pending* | `verify.sh` clean pass |
+| **Task 5** | Retention job exemption for backfilled events | `bf4cd0f` | Verified in `tests/test_spec007a_retention.py` (1 passed) |
+| **Task 6** | Incomplete depth truncation reporting command | `6086943` | Verified in `tests/test_spec007a_backfill_report.py` (3 passed) |
+| **Task 7** | Stage 1 fixture test suite & full verification | `11ea092` | Verified in `tests/test_spec007a_stage1_fixtures.py` (5 passed) |
+| **Task 8** | Stopping rules, schema drift, 100k frontier benchmark, real process kill & pause alerts | `bf4cd0f`, `328c837` | Verified across all 33 tests; 11,333 stored raw_json verified |
+| **Task 9** | Stage 2 Live Trial Execution & Verification Report | `77e0979` | Verified 28/40 requests, 100% 200 OK, 1,023 new events, 0 errors |
 
 ---
 
@@ -264,6 +266,85 @@ tests/test_spec007a_alerts_and_heartbeat.py::test_pause_alert_fires_on_repeated_
   2. GitHub Advisory Database (`GHSA-*`).
   3. NIST National Vulnerability Database (`CVE-*`).
 - **Pillow Resolution:** All 22 reported Pillow CVEs were eliminated by upgrading `Pillow>=13.0.0` in `requirements.txt`. The raw audit output confirms 0 vulnerabilities for Pillow. Furthermore, code inspection proves the production pipeline uses Chromium headless screenshots, not Pillow image decoders.
+
+---
+
+## 9. Task 9 Evidence: Stage 2 Live Trial Execution & Verification Report (`REQ-007A-04`, `REQ-007A-10`, `AC-007A-01`..`AC-007A-03`)
+
+### 9.1 Database Backup & Sandbox Isolation
+- **Backup Created:** `C:\Users\farha\Documents\LumaCrawlerBackups\luma_crawler_20261119T065321Z_pre_stage2_trial.sqlite3`
+- **File Size:** `173,821,952 bytes`
+- **Integrity Check:** `ok`
+- **SHA-256 Checksum:** `a3b6c938a1f9d713198f0d797dc2da695cbadc27bf1cee4548341e8dff176a0e`
+- **Execution Target:** Strictly cloned copy `scratch/stage2_trial.sqlite3`.
+- **Active Database Protection:** Active production database `db.sqlite3` remained 100% untouched throughout the trial.
+
+### 9.2 Execution Configuration & Safety Guardrails
+- **User-Agent String:** `LumaResearchCrawler/1.0 (+mailto:farhankhan.code@gmail.com)` (configured via `.env` `CRAWLER_CONTACT_EMAIL`).
+- **Target Boundaries:** Strictly 20 pre-approved India-scoped seeds (10 calendars, 10 user profiles).
+- **Pagination Boundary:** At most 2 pages per target.
+- **Request Hard Cap:** 40 requests.
+- **Snowball Following:** Strictly disabled (0 child hosts or calendars enqueued).
+- **Stopping Triggers:** Configured to immediately halt on any HTTP 429, 403, repeated 400, non-JSON response, challenge page, or parser crash.
+
+### 9.3 Trial Execution Summary
+- **Execution Duration:** 203.86 seconds (strict 5.0-second rate-limiting delays between calls; ~0.14 RPS).
+- **Total Requests Issued:** **28 / 40** (12 targets returned `has_more = False` on page 1; 8 targets fetched page 2).
+- **HTTP Status Codes:** **100% HTTP 200 OK** (28/28). Zero HTTP 429, 403, 400, or non-200 responses.
+- **Challenge Pages:** Zero Cloudflare, Turnstile, or anti-bot challenge encounters.
+- **Parse Failures:** Zero parse errors or exceptions across all responses.
+- **Latency Profile:**
+  - Average Latency: **471.6 ms**
+  - Minimum Latency: **300.5 ms**
+  - Maximum Latency: **2,021.2 ms**
+- **Discovery Yield:**
+  - Total Events Returned: **2,460**
+  - **New Events Harvested:** **1,023** (41.6%)
+  - **Already Known Events Deduplicated:** **1,437** (58.4%)
+- **Stop Reason:** Successfully completed the approved 20-target list within budget without triggering any halt conditions.
+
+### 9.4 Full Request Log (28 Requests)
+
+| # | Target Slug | Kind | API ID | Page | Status | Latency | Returned | New | Known | Next Cursor / Completion |
+| :- | :--- | :--- | :--- | :-: | :-: | :-: | :-: | :-: | :-: | :--- |
+| 1 | `uhtend` | calendar | `cal-Lql8E8GQGc2CgsE` | 1 | 200 | 2021ms | 272 | 39 | 233 | Complete (`has_more=false`) |
+| 2 | `genai-collective` | calendar | `cal-E74MDlDKBaeAwXK` | 1 | 200 | 947ms | 351 | 251 | 100 | Cursor: `eyJzdiI6IjIwMjYtMD...` |
+| 3 | `genai-collective` | calendar | `cal-E74MDlDKBaeAwXK` | 2 | 200 | 812ms | 374 | 350 | 24 | Stopped at max page 2 limit |
+| 4 | `odscai` | calendar | `cal-dJITEHKdiSK8PhE` | 1 | 200 | 404ms | 136 | 77 | 59 | Complete (`has_more=false`) |
+| 5 | `CEDAT` | calendar | `cal-1lxz6OW5E0x1g7g` | 1 | 200 | 623ms | 68 | 1 | 67 | Complete (`has_more=false`) |
+| 6 | `bitshala` | calendar | `cal-pGdMS95JBh7cdom` | 1 | 200 | 553ms | 142 | 81 | 61 | Complete (`has_more=false`) |
+| 7 | `ai_house` | calendar | `cal-upubTF0mhrcQmsA` | 1 | 200 | 818ms | 111 | 64 | 47 | Complete (`has_more=false`) |
+| 8 | `MonadFoundation` | calendar | `cal-iRYNvJr9vGv1QhH` | 1 | 200 | 411ms | 114 | 85 | 29 | Complete (`has_more=false`) |
+| 9 | `nerdsroom` | calendar | `cal-RnzTQXOxDIzD7SU` | 1 | 200 | 342ms | 59 | 22 | 37 | Complete (`has_more=false`) |
+| 10 | `Startup_Founders_Meetups` | calendar | `cal-uGehuRT4LAl8LQ4` | 1 | 200 | 375ms | 43 | 0 | 43 | Complete (`has_more=false`) |
+| 11 | `Startup_Ecosystem_Meetups` | calendar | `cal-u1sYSKyXIOMD2so` | 1 | 200 | 320ms | 20 | 0 | 20 | Complete (`has_more=false`) |
+| 12 | `Akash_Akku` | profile | `usr-EvB1hjnvLCjMLJG` | 1 | 200 | 345ms | 50 | 0 | 50 | Cursor: `eyJzdiI6IjIwMjYtMD...` |
+| 13 | `Akash_Akku` | profile | `usr-EvB1hjnvLCjMLJG` | 2 | 200 | 345ms | 50 | 0 | 50 | Stopped at max page 2 limit |
+| 14 | `uhtend` | profile | `usr-CXxlAg4eBtAOAsw` | 1 | 200 | 300ms | 50 | 0 | 50 | Cursor: `eyJzdiI6IjIwMjYtMD...` |
+| 15 | `uhtend` | profile | `usr-CXxlAg4eBtAOAsw` | 2 | 200 | 313ms | 50 | 0 | 50 | Stopped at max page 2 limit |
+| 16 | `aicollective` | profile | `usr-W0QIRNpVwCr9HbJ` | 1 | 200 | 334ms | 50 | 7 | 43 | Cursor: `eyJzdiI6IjIwMjYtMT...` |
+| 17 | `aicollective` | profile | `usr-W0QIRNpVwCr9HbJ` | 2 | 200 | 345ms | 50 | 4 | 46 | Stopped at max page 2 limit |
+| 18 | `bitshala` | profile | `usr-1JcyRKBIcWBcHsr` | 1 | 200 | 331ms | 50 | 1 | 49 | Cursor: `eyJzdiI6IjIwMjYtMD...` |
+| 19 | `bitshala` | profile | `usr-1JcyRKBIcWBcHsr` | 2 | 200 | 319ms | 50 | 2 | 48 | Stopped at max page 2 limit |
+| 20 | `rakeshhidevs` | profile | `usr-Wqz6ZjyULQOKJSl` | 1 | 200 | 574ms | 50 | 0 | 50 | Cursor: `eyJzdiI6IjIwMjYtMD...` |
+| 21 | `rakeshhidevs` | profile | `usr-Wqz6ZjyULQOKJSl` | 2 | 200 | 311ms | 18 | 1 | 17 | Complete (`has_more=false`) |
+| 22 | `deepak_chawla` | profile | `usr-rbJ0XieGwODFIU7` | 1 | 200 | 320ms | 50 | 4 | 46 | Cursor: `eyJzdiI6IjIwMjYtMD...` |
+| 23 | `deepak_chawla` | profile | `usr-rbJ0XieGwODFIU7` | 2 | 200 | 320ms | 50 | 8 | 42 | Stopped at max page 2 limit |
+| 24 | `CommunityMeetup` | profile | `usr-46lv1QVdLiYH9CA` | 1 | 200 | 327ms | 27 | 0 | 27 | Complete (`has_more=false`) |
+| 25 | `ajsai` | profile | `usr-SiylGOwVOW0Wei6` | 1 | 200 | 316ms | 50 | 8 | 42 | Cursor: `eyJzdiI6IjIwMjYtMT...` |
+| 26 | `ajsai` | profile | `usr-SiylGOwVOW0Wei6` | 2 | 200 | 328ms | 50 | 15 | 35 | Stopped at max page 2 limit |
+| 27 | `Cedat_Nexus` | profile | `usr-ZCkmsWxBcAsT6fT` | 1 | 200 | 339ms | 41 | 3 | 38 | Complete (`has_more=false`) |
+| 28 | `polariscampus` | profile | `usr-BoXrPnH0F8mil8n` | 1 | 200 | 357ms | 34 | 0 | 34 | Complete (`has_more=false`) |
+
+### 9.5 Schema Observations & Unexpected Fields
+Across all 2,460 events returned, the parsers detected 4 unexpected payload fields:
+1. `entry.start_at`: Calendar sweep entries include an ISO 8601 start timestamp at the entry wrapper level in addition to inside the nested event object.
+2. `event.duration_interval`: ISO 8601 duration format string (e.g. `PT2H`, `PT3H30M`) stored on the event entity.
+3. `event.geo_address_json`: Serialized JSON string containing legacy address details on older events.
+4. `event.host`: Singular host object reference present on historical events prior to the transition to multi-host `hosts` array.
+
+**Impact:** Zero parse errors or data corruption occurred. The defensive fallback chains (`_first`) and strict whitelisting architecture successfully handled every payload.
+
 
 
 

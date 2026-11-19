@@ -4,10 +4,12 @@ All deviations, architectural refinements, and open items recorded per owner rev
 
 ---
 
-## 1. Stage 2 Live Crawl Trial (OPEN / Pending Owner Written Approval)
-- **Requirement:** `Stage 2 Live Trial` (10 calendars, 10 profiles, max 40 requests).
-- **Status:** **OPEN / PENDING APPROVAL**.
-- **Scope Restriction:** Per safety protocol, strictly no live network crawling or outbound Luma requests execute during Stage 1. All tests and benchmarks execute against recorded local fixtures and scratch databases until written approval is granted.
+## 1. Stage 2 Live Crawl Trial (VERIFIED / TRIAL COMPLETE — Full Backfill Pending Owner Review)
+- **Requirement:** `Stage 2 Live Trial` (10 calendars, 10 profiles, max 40 requests, no snowballing, backup verification).
+- **Status:** **TRIAL COMPLETE / VERIFIED**.
+- **Execution Evidence:** Approved live trial executed on 2026-11-19. Online backup of `db.sqlite3` created and verified (SHA-256: `a3b6c938a1f9d713198f0d797dc2da695cbadc27bf1cee4548341e8dff176a0e`, 173.8 MB). Run executed against cloned copy `scratch/stage2_trial.sqlite3`.
+- **Results:** 28 requests completed with 100% HTTP 200 OK across 20 approved targets (average latency 471.6 ms; peak RPS ~0.14). 2,460 events processed: 1,023 new events harvested and 1,437 duplicates deduplicated. 0 HTTP 429/403/400 errors, 0 challenge pages, 0 parse failures. 4 unexpected payload fields identified and cataloged. Full report recorded in `docs/stage2-trial-report.json` and Section 9 of `STATUS.md`.
+- **Next Stage:** Large-scale crawling remains paused awaiting owner review of trial report.
 
 ## 2. Dedicated `cursor_resets` Tracking Field
 - **Design Refinement:** Added dedicated field `cursor_resets = models.IntegerField(default=0)` on `CrawlTarget` instead of conflating resets with general network attempt counters (`attempts`).
