@@ -349,7 +349,8 @@ class LumaSpider(scrapy.Spider):
         target_id = response.meta.get("target_id")
         depth = response.meta.get("target_depth", 0)
 
-        self._mark_done(target_id, response.status, canonical_url)
+        if not response.meta.get("sweep_route"):
+            self._mark_done(target_id, response.status, canonical_url)
 
         if target_id:
             from lumacrawl.models import CrawlTarget, UrlSubmission

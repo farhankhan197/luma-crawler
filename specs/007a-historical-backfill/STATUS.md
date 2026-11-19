@@ -137,3 +137,51 @@ tests/test_spec007a_backfill_report.py::test_backfill_report_custom_depth_thresh
 - Verified `backfill_report --incomplete-depth --json` emits valid JSON schema.
 - Verified `--depth-threshold <int>` argument filtering.
 
+---
+
+## 7. Task 7 Evidence: Stage 1 Comprehensive Offline Fixture Suite & Verification (`AC-007A-01` .. `AC-007A-12`)
+
+Executed `pytest tests/test_spec007a_stage1_fixtures.py -v`:
+```text
+tests/test_spec007a_stage1_fixtures.py::test_stage1_calendar_history_end_to_end_pagination_and_resumption PASSED [ 20%]
+tests/test_spec007a_stage1_fixtures.py::test_stage1_profile_history_and_personal_calendar_completion PASSED [ 40%]
+tests/test_spec007a_stage1_fixtures.py::test_stage1_failed_page_never_marks_history_complete PASSED [ 60%]
+tests/test_spec007a_stage1_fixtures.py::test_stage1_snowball_discovery_and_tombstone_protection PASSED [ 80%]
+tests/test_spec007a_stage1_fixtures.py::test_stage1_frontier_query_performance_benchmark PASSED [100%]
+======================== 5 passed, 1 warning in 3.26s =========================
+```
+
+Executed full Spec 007A test suite (`pytest tests/test_spec007a*.py -v`):
+```text
+tests/test_spec007a_backfill_report.py::test_backfill_report_summary PASSED [  4%]
+tests/test_spec007a_backfill_report.py::test_backfill_report_incomplete_depth_text_and_json PASSED [  8%]
+tests/test_spec007a_backfill_report.py::test_backfill_report_custom_depth_threshold PASSED [ 13%]
+tests/test_spec007a_profile_whitelist.py::test_host_pipeline_persists_whitelisted_fields_only PASSED [ 17%]
+tests/test_spec007a_purge_scrubbing.py::test_purge_host_tombstone_clears_all_non_tombstone_fields PASSED [ 21%]
+tests/test_spec007a_purge_scrubbing.py::test_purge_host_event_preservation_and_scrubbing PASSED [ 26%]
+tests/test_spec007a_purge_scrubbing.py::test_tombstone_blocks_snowball_recollection PASSED [ 30%]
+tests/test_spec007a_retention.py::test_retention_exempts_backfilled_events PASSED [ 34%]
+tests/test_spec007a_routing_snowball.py::test_enqueue_backfill_command PASSED [ 39%]
+tests/test_spec007a_routing_snowball.py::test_frontier_pipeline_matches_tombstones_by_luma_id PASSED [ 43%]
+tests/test_spec007a_routing_snowball.py::test_frontier_pipeline_persists_cursor_and_cursor_resets PASSED [ 47%]
+tests/test_spec007a_routing_snowball.py::test_spider_batch_claim_guarantees_backfill_share PASSED [ 52%]
+tests/test_spec007a_routing_snowball.py::test_spider_heartbeat_isolation PASSED [ 56%]
+tests/test_spec007a_routing_snowball.py::test_depth_limit_truncation_logging PASSED [ 60%]
+tests/test_spec007a_routing_snowball.py::test_cursor_reset_on_400 PASSED [ 65%]
+tests/test_spec007a_routing_snowball.py::test_block_detector_middleware_trips_on_repeated_400 PASSED [ 69%]
+tests/test_spec007a_stage1_fixtures.py::test_stage1_calendar_history_end_to_end_pagination_and_resumption PASSED [ 73%]
+tests/test_spec007a_stage1_fixtures.py::test_stage1_profile_history_and_personal_calendar_completion PASSED [ 78%]
+tests/test_spec007a_stage1_fixtures.py::test_stage1_failed_page_never_marks_history_complete PASSED [ 82%]
+tests/test_spec007a_stage1_fixtures.py::test_stage1_snowball_discovery_and_tombstone_protection PASSED [ 86%]
+tests/test_spec007a_stage1_fixtures.py::test_stage1_frontier_query_performance_benchmark PASSED [ 91%]
+tests/test_spec007a_profile_whitelist.py::test_parse_host_enforces_profile_whitelist PASSED [ 95%]
+tests/test_spec007a_routing_snowball.py::test_rate_limiter_off_peak_definition PASSED [100%]
+======================== 23 passed, 1 warning in 4.29s ========================
+```
+- Verified `AC-007A-01` & `AC-007A-02`: Calendar history crawls page 1, saves cursor, interrupts, resumes, completes, marks target done, updates `calendar_swept_at` and `past_events_complete=True` with full idempotence (no duplicate event rows on re-run).
+- Verified `REQ-007A-05`: User host with personal calendar requires both `profile_swept_at` AND `personal_calendar.calendar_swept_at` before `past_events_complete=True`. Personal calendar completion cascades to owner. Solo host without personal calendar completes immediately on profile sweep.
+- Verified `AC-007A-09`: HTTP failure on pagination page never marks `past_events_complete=True` and target is not marked done.
+- Verified `AC-007A-03` & `AC-007A-07`: Snowball routing enqueues relations, deduplicates by URL (never double-enqueued), and tombstone check stops snowball re-collection.
+- Verified `AC-007A-12`: Frontier candidate query execution benchmark against 10,000 targets with compound indexes executes with average latency < 250ms and p95 < 500ms.
+
+
