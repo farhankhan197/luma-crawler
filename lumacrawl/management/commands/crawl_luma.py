@@ -28,11 +28,13 @@ class Command(BaseCommand):
             "--only",
             type=str,
             default="",
-            choices=["", "events", "hosts", "event_pages", "manual_queue"],
+            choices=["", "events", "hosts", "event_pages", "manual_queue", "backfill"],
         )
         parser.add_argument("--dry-run", action="store_true")
         parser.add_argument("--snowball-country", type=str, default="", help="Comma-separated country codes/names for snowball relation following.")
         parser.add_argument("--snowball-region", type=str, default="", help="Comma-separated region/city names for snowball relation following.")
+        parser.add_argument("--request-budget", type=int, default=0, help="Hard cap on total requests to issue (0 = unlimited).")
+        parser.add_argument("--delay", type=float, default=0.0, help="Download delay between requests in seconds.")
 
     def handle(self, *args, **options):
         run = self._get_or_create_run(options)
@@ -80,6 +82,12 @@ class Command(BaseCommand):
             command.extend(["-a", f"snowball_country={options['snowball_country']}"])
         if options.get("snowball_region"):
             command.extend(["-a", f"snowball_region={options['snowball_region']}"])
+        if options.get("request_budget"):
+            command.extend(["-a", f"request_budget={options['request_budget']}"])
+            command.extend(["-s", f"CLOSESPIDER_PAGECOUNT={options['request_budget']}"])
+        if options.get("delay"):
+            command.extend(["-s", f"DOWNLOAD_DELAY={options['delay']}"])
+            command.extend(["-s", f"AUTOTHROTTLE_START_DELAY={options['delay']}"])
         environment = os.environ.copy()
         environment["SCRAPY_SETTINGS_MODULE"] = "crawler.settings"
 

@@ -25,4 +25,14 @@ All deviations, architectural refinements, and open items recorded per owner rev
 
 ## 5. Snowball Country/Region Filter & Challenge Guard Scoping
 - **Snowball Filter:** Implemented optional `snowball_country` and `snowball_region` filters on `LumaSpider` (`--snowball-country`, `--snowball-region` CLI flags) so that relation enqueuing (co-hosts and community calendars) is restricted to events located within the defined geographic scope (e.g. `IN`), preventing international relation drift from global community calendars.
-- **Challenge Guard Scoping:** Binary challenge pattern matching (e.g. `b"captcha"`) must be scoped to non-JSON/HTML responses or root challenge error payloads. In Stage 3, a legitimate HTTP 200 OK JSON response containing an organizer with `"youtube_handle": "captcha32"` tripped the substring detector. Challenge checks are scoped to non-JSON responses to avoid false halts on legitimate social handles.
+- **Challenge Guard Scoping:** Binary challenge pattern matching (e.g. `b"captcha"`) must be scoped to non-JSON/HTML responses or root challenge error payloads. In Stage 3, a legitimate HTTP 200 OK JSON response containing an organizer with `"youtube_handle": "captcha32"` tripped the substring detector. Scoping to non-JSON responses eliminates false positive stops on valid organizer profile data while preserving protection against real HTML challenge pages.
+
+## 6. Stale Active Slot Lock Recovery on Abrupt Process Kill
+- **Context:** When a crawling process is killed abruptly at the OS level (`SIGKILL` or Windows `taskkill /F`), Django's `finally:` cleanup block in `crawl_luma.py` cannot execute.
+- **Behavior:** The database retains `CrawlRun` records with `active_slot=1`, causing immediate subsequent runs to fail with `CommandError: A crawl is already active.`
+- **Recovery Protocol:** Orchestration scripts and recovery handlers must explicitly release stale active slots (`CrawlRun.objects.filter(active_slot=1).update(active_slot=None, status=CrawlRun.STATUS_STOPPED)`) and return `in_progress` targets to `pending` before restarting.
+
+## 7. Calendar-First Queue Priority and Request Budget Allocation
+- **Observation:** In Stage 4, calendar history targets were strictly prioritized ahead of profile history targets, and continuation pages took precedence over new targets.
+- **Impact:** With 172 incomplete depth-0 calendars seeded, the 150-request budget was completely consumed by depth-0 calendar sweeps. Consequently, 0 profile targets and 0 depth-2 snowball targets were crawled during the 150-request window, though 594 new hosts and 680 new events were discovered. Profile sweeps and depth-2 expansions will execute naturally as calendar history reaches completion (`past_events_complete=True`).
+

@@ -16,7 +16,7 @@ from scrapy.exceptions import IgnoreRequest
 
 logger = logging.getLogger(__name__)
 
-# Challenge page indicators (content-based detection)
+# Challenge page indicators (content-based detection on non-JSON/HTML responses)
 _CHALLENGE_PATTERNS = [
     b"enable javascript",
     b"checking your browser",
@@ -25,6 +25,8 @@ _CHALLENGE_PATTERNS = [
     b"ddos-guard",
     b"access denied",
     b"bot detection",
+    b"captcha",
+    b"turnstile",
 ]
 
 # Exponential backoff base delay (seconds) for block events
@@ -60,10 +62,26 @@ class BlockDetectorMiddleware:
         if response.status == 400 and request.meta.get("cursor_resets", 0) >= 1:
             return self._handle_block(request, response, spider, reason="repeated HTTP 400 cursor rejection")
 
-        # Challenge page detection (content-based)
-        body_lower = response.body[:4096].lower()
-        if any(pat in body_lower for pat in _CHALLENGE_PATTERNS):
-            return self._handle_block(request, response, spider, reason="challenge page detected")
+        # Challenge page detection (content-based on non-JSON/HTML responses)
+        content_type = response.headers.get(b"Content-Type", b"").decode("latin1", errors="ignore").lower()
+        is_json = "application/json" in content_type
+
+        if not is_json:
+            body_lower = response.body[:4096].lower()
+            if any(pat in body_lower for pat in _CHALLENGE_PATTERNS):
+                return self._handle_block(request, response, spider, reason="challenge page detected")
+        else:
+            # For JSON responses, verify it does not contain explicit challenge error objects
+            try:
+                import json
+                payload = json.loads(response.body)
+                if isinstance(payload, dict) and payload.get("error") in ("challenge_required", "captcha_required", "blocked"):
+                    return self._handle_block(request, response, spider, reason="JSON challenge error")
+            except Exception:
+                # Malformed JSON or HTML disguised with JSON content type
+                body_lower = response.body[:4096].lower()
+                if any(pat in body_lower for pat in _CHALLENGE_PATTERNS):
+                    return self._handle_block(request, response, spider, reason="challenge page detected")
 
         # Success — reset block counter
         self._consecutive_blocks = 0

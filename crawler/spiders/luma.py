@@ -285,7 +285,16 @@ class LumaSpider(scrapy.Spider):
             target_query = target_query.filter(source=CrawlTarget.SOURCE_MANUAL)
 
         backfill_kinds = (CrawlTarget.KIND_CALENDAR_HISTORY, CrawlTarget.KIND_PROFILE_HISTORY)
-        backfill_target_query = target_query.filter(kind__in=backfill_kinds)
+        backfill_target_query = target_query.filter(kind__in=backfill_kinds).order_by(
+            models.Case(
+                models.When(kind=CrawlTarget.KIND_CALENDAR_HISTORY, then=0),
+                models.When(kind=CrawlTarget.KIND_PROFILE_HISTORY, then=1),
+                default=2,
+            ),
+            "-priority",
+            "depth",
+            "id",
+        )
         live_target_query = target_query.exclude(kind__in=backfill_kinds)
 
         # Anti-starvation 20% batch share: guaranteed slots for backfill when backfill targets exist
@@ -728,6 +737,14 @@ class LumaSpider(scrapy.Spider):
         is_backfilled = meta.get("is_backfilled", False) or (period == "past")
 
         result = parse_sweep_response(api_data, route, is_backfilled=is_backfilled)
+        latency_ms = round(float(response.meta.get("download_latency", 0.0)) * 1000.0, 2)
+        events_count = len(result.get("events", []))
+        has_more = result.get("has_more", False)
+        next_cursor = result.get("next_cursor")
+        logger.info(
+            "[SWEEP_REQ] url=%s status=%d latency_ms=%.2f events=%d has_more=%s next_cursor=%s",
+            response.url, response.status, latency_ms, events_count, has_more, next_cursor or "None",
+        )
         for event in result["events"]:
             if not self._sweep_event_in_scope(event):
                 continue
