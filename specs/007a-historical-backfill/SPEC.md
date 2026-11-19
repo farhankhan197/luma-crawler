@@ -1,15 +1,25 @@
 # Spec 007A: Historical Backfill Crawler
 
-**Status:** Draft — Awaiting Owner Approval  
+**Status:** Draft (Revised per Owner Feedback) — Awaiting Owner Approval  
 **Created:** 2026-11-19  
 **Parent Specs:** Spec 003 (Scraper Control), Spec 004 (Host Sweeps & Provenance), Spec 007 (Operations & Hardening)  
-**Safety Scope:** Strictly Phase 0. No live crawling, no Instagram calls, no real credentials, and no modification of active database. All testing and benchmarks execute against scratch databases and recorded fixtures.
+**Safety Scope:** Strictly Phase 0. No live crawling, no Instagram calls, no real credentials, and no modification of the active database. All testing, validation, and benchmarks execute against scratch databases and recorded fixtures.
 
 ---
 
-## 1. Goal
+## 1. Goal & Boundaries
 
-Collect every reachable Luma event across India and target regions—both past and current—by systematically crawling calendar history and host/user profile pages. As historical events are parsed, any newly discovered hosts, co-hosts, and calendars are continuously enqueued into the frontier until the graph is fully traversed (a deterministic snowball crawl).
+Collect every reachable Luma event across India and target regions—both past and current—by systematically crawling calendar history and host/user profile pages. As historical events are parsed, any newly discovered hosts, co-hosts, and calendars are continuously enqueued into the frontier until the reachable graph is fully traversed (a deterministic snowball crawl).
+
+### Operational & Legal Boundaries:
+- **`robots.txt` on `luma.com` and `api.luma.com`:**
+  - `https://luma.com/robots.txt` defines rules only for Googlebot (`Disallow: /social-share`, `/in/`, `/company/`, `/session-*`) and advertises `https://sitemap.luma.com/sitemap.xml`. No Disallow directives exist for general user agents (`*`) on event, calendar, or profile pages.
+  - `https://api.luma.com/robots.txt` does not publish distinct disallow rules (returns 404 or falls back to domain defaults).
+  - The crawler strictly enforces `ROBOTSTXT_OBEY = True`.
+- **Luma Terms of Service:**
+  - Luma’s Terms of Service (Section on Acceptable Use) restrict automated access or bulk extraction using non-standard automated tools without authorization.
+  - The crawler mitigates operational impact by adhering to strict politeness (0.5 RPS off-peak allocation, single shared rate limiter, respecting opt-outs, zero access to private attendee lists).
+  - The owner must confirm bulk collection is acceptable under applicable legal and terms-of-service compliance prior to running full-scale crawling beyond the small-scale trial.
 
 ---
 
@@ -124,7 +134,7 @@ All shapes below are drawn from real stored records in `db.sqlite3` (`Host.raw_j
 Add dedicated target kinds to `CrawlTarget`:
 - `calendar_history`: Scrapes past events from a calendar page via `/calendar/get-items?period=past`.
 - `profile_history`: Scrapes past events hosted by a user profile via `/user/profile/events-hosting?period=past`.
-Each target stores a pagination cursor (`cursor` field) in `CrawlTarget` so that an interrupted crawl resumes exactly at the next unread cursor page.
+Each target stores a pagination cursor (`cursor` field in `CrawlTarget`) so that an interrupted crawl resumes exactly at the next unread cursor page.
 
 ### REQ-007A-02: Snowball Routing & Deduplication
 - When a `calendar_history` or `profile_history` page is crawled:
@@ -136,36 +146,43 @@ Each target stores a pagination cursor (`cursor` field) in `CrawlTarget` so that
   6. If `has_more=true`, update the current target or enqueue the next page with `cursor=next_cursor`.
 - Targets are deduplicated by canonical URL in `FrontierPipeline` using `CrawlTarget.objects.get_or_create(url=canonical_url)`. No target URL is ever enqueued twice.
 
-### REQ-007A-03: Separate Low-Priority "Backfill" Run Profile
-Add a dedicated `RunProfile` with slug `backfill`:
-- Pinned to lower frontier priority (`priority = -10`) so that live crawl targets (`priority >= 0`) are always claimed first by the worker.
-- Configurable separate rate limit (default: 0.5 requests/second, off-peak).
-- Independent `max_depth` (e.g. 50 hops) and `max_pages` limits.
-- Guaranteed heartbeat isolation: backfill runs must never block scheduler heartbeats or starve current event polling.
+### REQ-007A-03: Shared Global Rate Budget & Heartbeat Advance
+- **Single Global Rate Budget:** All crawler processes (live crawling, sweeps, and backfill) share **one** global rate ceiling governed by `RequestRateState.objects.get(key="global")` and `CRAWL_MAX_REQUESTS_PER_SECOND` (default: 1.0 RPS).
+- **Live Crawl Priority:** Live crawl targets (`priority >= 0`) take precedence over backfill targets (`priority = -10`) in frontier ordering (`ordering = ["-priority", "depth", "next_attempt_at"]`). When live crawl targets exist, they claim rate slots first; backfill runs wait until slots are available.
+- **Heartbeat Maintenance:** During throttled backfill runs, the spider must update `CrawlRun.heartbeat_at` and `CrawlControl.scheduler_heartbeat_at` on every iteration/batch claim, ensuring the scheduler heartbeat advances continuously and never triggers a false `scheduler_heartbeat_missing` alert.
 
-### REQ-007A-04: Coverage Tracking & Observability
-- On `Host`:
-  - `history_complete`: boolean flag, set `True` only when a route reaches `has_more=false` without error.
-  - `history_completed_at`: timestamp of last completed historical sweep.
-  - `history_events_found`: cumulative count of historical events discovered.
-- On `CrawlRun`:
-  - Track `calendars_done`, `profiles_done`, `pages_remaining`, `events_found`, `new_events_count`, `duplicate_events_count`.
-- UI & Health:
-  - Add historical coverage progress card on the scraper dashboard (`/crawler/runs/<id>/`) and a status traffic light check on `/system/health/`.
+### REQ-007A-04: Concrete Operational Defaults
+Backfill run execution uses the following concrete defaults:
+- `max_depth = 5` (maximum snowball discovery hops from initial seed host/calendar).
+- `max_pages = 250` (maximum pagination pages fetched per backfill run).
+- `event_cap = 5000` (maximum new events accumulated per backfill run).
+- `request_budget = 500` (maximum HTTP requests allowed in a single backfill run).
+- `backfill_rps_ceiling = 0.5` (off-peak rate ceiling allocated to backfill from the global 1.0 RPS budget).
 
-### REQ-007A-05: Idempotency & Resume After Kill
-Killing the crawler process at any moment (`SIGTERM`, `kill -9`, or `CrawlControl.STATE_STOPPED`) must leave the database consistent:
-- Unfinished targets remain `status="pending"` or are recovered from `status="in_progress"` on startup via `_recover_stale_targets()`.
-- The saved `cursor` ensures zero duplicate API requests.
-- Re-running an already completed calendar or host is a no-op that produces zero duplicate database rows.
+### REQ-007A-05: Calendar & Profile Completion Tracking
+Completion is tracked directly on the persistent database entities:
+1. **On `Host` where `kind == "calendar"`:**
+   - `calendar_swept_at`: timestamp set when the calendar route reaches `has_more = False`.
+   - `past_events_complete = True`: set only when all past pages are swept cleanly.
+   - `history_completed_at`: timestamp of last successful full history sweep.
+   - `history_events_found`: cumulative count of past events discovered for this calendar.
+2. **On `Host` where `kind == "user"`:**
+   - `profile_swept_at`: timestamp set when the profile route reaches `has_more = False`.
+   - If linked to a `personal_calendar`, `past_events_complete` is set `True` only when *both* `profile_swept_at` and `personal_calendar.calendar_swept_at` are non-null.
+   - `history_completed_at`: timestamp of last successful full history sweep.
+3. **On `CrawlTarget`:**
+   - When `has_more = False` is reached, target is marked `status = STATUS_DONE` with `next_attempt_at = None`.
 
-### REQ-007A-06: Deterministic Stopping Rules
-A backfill run must terminate gracefully when:
-1. Frontier queue holds no pending backfill targets (`frontier_exhausted`).
-2. Configured `max_pages` ceiling is reached.
-3. Configured `max_depth` snowball limit is reached.
-4. Hard event count safety cap is reached.
-5. Operator triggers pause or stop via `CrawlControl`.
+### REQ-007A-06: Error Handling, Failed Pages & Rejected Cursors
+- **Failed Pages Never Mark History Complete:**
+  - If any pagination request fails (network error, timeout, HTTP 4xx, HTTP 5xx), the target stays `status="failed"` or `status="pending"` with `next_attempt_at` backed off.
+  - `Host.history_complete` and `past_events_complete` must **NEVER** be set to `True` on a run that encountered errors.
+- **Rejected or Expired Cursor Recovery:**
+  - If Luma rejects a saved cursor (e.g. HTTP 400 Bad Request or error indicating cursor expired/invalid):
+    1. Spider catches cursor rejection.
+    2. Logs warning: `Invalid or expired pagination cursor for <url>; resetting cursor to restart from beginning`.
+    3. Resets `CrawlTarget.cursor = ""` and re-queues from page 1.
+    4. Because all event upserts and host links are strictly idempotent (`get_or_create` / `update_or_create`), re-crawling from page 1 rejoins the pagination chain safely without duplicate rows.
 
 ### REQ-007A-07: Rate Limiting, Backoff & Error Circuit Breaker
 - Obey `ROBOTSTXT_OBEY = True` and the global rate limiter `wait_for_request_slot()`.
@@ -179,27 +196,40 @@ A backfill run must terminate gracefully when:
 - **Resolution:** Add `is_backfilled = models.BooleanField(default=False, db_index=True)` on `Event`.
 - Exclude `is_backfilled=True` events from `trim_past_event_json()` by default, retaining full payload fidelity for historical research.
 
-### REQ-007A-09: Privacy & Personal Data Safeguards
-- For user profiles, strictly parse public host/organizer fields: `luma_id`, `name`, `slug`, `bio_short`, `avatar_url`, `website`, `social_links`, `is_verified`.
-- Strictly ignore and never store attendee lists, ticket buyers, guest lists, or private contact details.
-- Extend `purge_host` command:
-  1. Wipes `Host` profile fields via `host.clear_profile()`.
-  2. Deletes all `EventHost` relationships and all `Event` rows created by this host.
-  3. Updates all related `CrawlTarget` entries (`calendar_history`, `profile_history`, host URL) to `status=CrawlTarget.STATUS_BLOCKED`.
-  4. Deletes any pending frontier targets discovered exclusively from that host.
+### REQ-007A-09: Privacy Safeguards & Whitelisted Profile Fields
+- **Profile Field Whitelisting:** For user host profiles (`kind == "user"`), parsers store **only** public host/organizer fields:
+  - Whitelist: `luma_id`, `name`, `slug`, `bio` (`bio_short`), `avatar_url`, `website`, `social_links`, `is_verified`, `timezone`.
+  - **Dropped Fields:** `joined_at`, `event_attended_count`, `event_together_count`, `first_name`, `last_name`, private IDs.
+  - **No Profile `raw_json`:** For user profiles, `raw_json` is set to `{}` (or strictly whitelisted subset). Full unsanitized profile payloads are discarded on ingestion.
+  - Attendee lists, ticket buyers, guest lists, or private contact details are strictly ignored and never stored.
+- **Refined `purge_host` Semantics & Ownership Definition:**
+  - `purge_host <slug>` removes only that person’s profile data (`host.clear_profile()`) and deletes their `EventHost` links (`EventHost.objects.filter(host=host).delete()`).
+  - **Ownership Determination:** An event is owned jointly by its attached hosts and calendar. Deleting a host deletes an `Event` **only when no other host remains** (i.e. orphaned events where `event.event_hosts.count() == 0`). If other co-hosts or a calendar exist, the event remains alive and attributed to the remaining co-hosts.
+  - All related `CrawlTarget` entries (`profile_history`, host URL) are marked `STATUS_BLOCKED`.
 
 ### REQ-007A-10: Schema Drift Handling for Older Events
 - Historical events from previous years may have missing or legacy fields (e.g. `event_type` vs `location_type`, missing `geo_address_info`, flat coordinate fields).
 - All observed JSON key paths must be logged in `SchemaObservation` using `observe_schema_paths()`.
 - Parsers must be defensive: use fallback chains (`_first(d, 'location_type', 'event_type')`), default to null, and log debug entries rather than raising unhandled exceptions.
 
-### REQ-007A-11: Scale & Database Architecture (10x and 100x Analysis)
-- Evaluate system performance and storage requirements at:
-  - Baseline: 3,825 events, 3,683 hosts, 75,712 targets (~163 MB).
-  - 10x Scale: ~40,000 events, 35,000 hosts, 750,000 targets (~1.5 GB).
-  - 100x Scale: ~400,000 events, 350,000 hosts, 7,500,000 targets (~15 GB).
-- Design and migrate compound indexes on `CrawlTarget` and `Event` to keep query latency $< 10\text{ ms}$.
-- Provide clear recommendation on PostgreSQL transition timing.
+### REQ-007A-11: Scale & Database Architecture (10x and 100x Projected Growth)
+*(Note: All scale, volume, and latency numbers below are rough engineering estimates and projections, not performance guarantees).*
+
+| Metric | Baseline (Current) | 10x Scale (Projected Estimate) | 100x Scale (Projected Estimate) |
+| :--- | :--- | :--- | :--- |
+| **Events** | 3,825 | ~40,000 | ~400,000 |
+| **Hosts** | 3,683 | ~35,000 | ~350,000 |
+| **Crawl Targets** | 75,712 | ~750,000 | ~7,500,000 |
+| **Database Size (Estimated)**| ~163 MB | ~1.5 GB | ~15 GB |
+| **PostgreSQL Recommendation**| Optional (SQLite works) | Strongly Recommended | **Mandatory** |
+
+- **Compound Indexes:**
+  - `lumacrawl_crawltarget(status, kind, priority, next_attempt_at)` — Accelerates frontier candidate queries.
+  - `lumacrawl_event(is_backfilled, start_at)` — Accelerates retention queries and historical filtering.
+  - `lumacrawl_host(kind, past_events_complete)` — Rapid discovery of unswept hosts.
+- **Measurable Latency Target:**
+  - Frontier Candidate Query (`CrawlTarget.objects.filter(status='pending').order_by('-priority', 'depth', 'next_attempt_at')[:50]`): **Average execution time $< 250\text{ ms}$ (p95 $< 500\text{ ms}$)** against a 100,000-target scratch database.
+  - List Page Rendering Latency: **p95 $< 1,000\text{ ms}$** on 100,000 events.
 
 ### REQ-007A-12: Zero-Downtime Safe Migrations
 All schema updates (`CrawlTarget`, `Host`, `Event` fields and indexes) must follow the proven migration protocol:
@@ -211,16 +241,18 @@ All schema updates (`CrawlTarget`, `Host`, `Event` fields and indexes) must foll
 
 ## 4. Acceptance Criteria
 
-- **`AC-007A-01`**: Given a calendar target, when crawled with period `past`, then it pages through historical entries until `has_more=false`, updates `Host.history_complete=True`, and records `Host.history_completed_at`.
-- **`AC-007A-02`**: Given a half-finished calendar crawl that is terminated mid-run, when restarted, then it reads the stored `CrawlTarget.cursor` and resumes fetching from that cursor without duplicate queries or duplicate event rows.
+- **`AC-007A-01`**: Given a calendar target, when crawled with period `past`, then it pages through historical entries until `has_more=false`, updates `Host.history_complete=True`, and records `Host.history_completed_at` and `Host.calendar_swept_at`.
+- **`AC-007A-02`**: Given a half-finished calendar crawl terminated mid-run, when restarted, then it reads the stored `CrawlTarget.cursor` and resumes fetching from that cursor without duplicate queries or duplicate event rows.
 - **`AC-007A-03`**: Given historical events with co-hosts, when processed, then new `profile_history` and `calendar_history` targets are enqueued, deduplicated by URL, and never inserted twice.
-- **`AC-007A-04`**: Given an active live crawl and an active backfill crawl, the live crawl targets (`priority >= 0`) are always claimed and processed ahead of backfill targets (`priority = -10`), and scheduler heartbeats remain active.
-- **`AC-007A-05`**: Given a backfill run reaching 3 consecutive HTTP 429 or 403 responses, the spider pauses via `CrawlControl.STATE_PAUSED`, records the reason, and dispatches a critical alert without hammering the target.
+- **`AC-007A-04`**: Given an active live crawl and an active backfill crawl, live crawl targets (`priority >= 0`) always take precedence over backfill targets (`priority = -10`), and `CrawlRun.heartbeat_at` advances on every backfill batch without triggering heartbeat alerts.
+- **`AC-007A-05`**: Given a backfill run reaching 3 consecutive HTTP 429 or 403 responses, the spider pauses via `CrawlControl.STATE_PAUSED`, records the reason, and dispatches a critical alert without proxy cycling.
 - **`AC-007A-06`**: Given backfilled events older than the retention cutoff (e.g. 180 days), running `trim_past_event_json()` preserves `raw_json` on rows where `is_backfilled=True` while trimming regular past events.
-- **`AC-007A-07`**: Given `purge_host <slug>`, the host profile is cleared, all hosted events are deleted, and all associated history targets in `CrawlTarget` are marked `STATUS_BLOCKED` or removed.
-- **`AC-007A-08`**: Given historical events with legacy/varying JSON structures, the parser successfully extracts standard typed columns without raising uncaught exceptions, and logs key drift in `SchemaObservation`.
-- **`AC-007A-09`**: Given a 100,000-event benchmark on scratch PostgreSQL, backfill query operations and frontier claims maintain p95 latency $< 15\text{ ms}$.
-- **`AC-007A-10`**: All migrations pass forward-reverse-forward verification on disposable scratch databases with 100% row count preservation.
+- **`AC-007A-07`**: Given `purge_host <slug>`, the host profile is cleared, their `EventHost` links are removed, their events are deleted **only** if no other host remains attached, and related history targets are marked `STATUS_BLOCKED`.
+- **`AC-007A-08`**: Given a user profile response, the parser extracts strictly whitelisted fields (`name`, `slug`, `bio_short`, `avatar_url`, `website`, `social_links`, `is_verified`, `timezone`), drops `joined_at`, `event_attended_count`, and sets `raw_json = {}`.
+- **`AC-007A-09`**: Given a pagination failure (HTTP error or timeout), the target is not marked done and `Host.history_complete` is **never** set to `True`.
+- **`AC-007A-10`**: Given a rejected or expired cursor response (HTTP 400), the spider logs a warning, resets `CrawlTarget.cursor = ""`, and re-starts pagination from page 1 idempotently.
+- **`AC-007A-11`**: Given a 100,000-target scratch database with compound indexes, the frontier candidate query executes in an average time $< 250\text{ ms}$ (p95 $< 500\text{ ms}$).
+- **`AC-007A-12`**: All migrations pass forward-reverse-forward verification on disposable scratch databases with 100% row count preservation.
 
 ---
 
@@ -230,15 +262,15 @@ All schema updates (`CrawlTarget`, `Host`, `Event` fields and indexes) must foll
 
 | Component | Target File | Proposed Modifications |
 | :--- | :--- | :--- |
-| **Model** | `lumacrawl/models.py` | Add `KIND_CALENDAR_HISTORY`, `KIND_PROFILE_HISTORY` to `CrawlTarget.KIND_CHOICES`.<br>Add `CrawlTarget.cursor = models.CharField(max_length=500, blank=True)`.<br>Add `Event.is_backfilled = models.BooleanField(default=False, db_index=True)`.<br>Add `Host.history_complete = models.BooleanField(default=False, db_index=True)`.<br>Add `Host.history_completed_at = models.DateTimeField(null=True, blank=True)`.<br>Add compound index on `CrawlTarget(status, kind, priority, next_attempt_at)`. |
-| **Parser** | `crawler/parsers/sweep.py` | Enhance `parse_list_entry()` to tag `is_backfilled=True` and extract co-host/calendar references for snowball chaining. |
-| **Spider** | `crawler/spiders/luma.py` | Add request builders for `KIND_CALENDAR_HISTORY` and `KIND_PROFILE_HISTORY`.<br>Implement pagination cursor persistence on `CrawlTarget`.<br>Yield `FrontierItem` for newly discovered co-hosts and calendars. |
-| **Pipeline** | `crawler/pipelines.py` | Update `FrontierPipeline` to support cursor updates and prevent duplicate enqueueing of existing history targets.<br>Update `EventPipeline` to set `is_backfilled=True` on historical records. |
-| **Middleware** | `crawler/middlewares.py` | Add circuit-breaker logic in `BlockDetectorMiddleware` to pause on 3 consecutive 429/403 responses and fire alert. |
-| **Retention** | `lumacrawl/retention.py` | Update `trim_past_event_json()` query to exclude `is_backfilled=True`. |
-| **Command** | `lumacrawl/management/commands/purge_host.py` | Extend to block/remove `calendar_history` and `profile_history` targets for purged hosts. |
-| **Command** | `lumacrawl/management/commands/enqueue_backfill.py` | New management command to seed history targets from existing hosts/calendars with `--dry-run` and `--apply`. |
-| **UI** | `accounts/views.py`, templates | Add backfill progress statistics to crawler dashboard and health check. |
+| **Data Models** | `lumacrawl/models.py` | Add `KIND_CALENDAR_HISTORY`, `KIND_PROFILE_HISTORY` to `CrawlTarget.KIND_CHOICES`.<br>Add `CrawlTarget.cursor = models.CharField(max_length=500, blank=True)`.<br>Add `Event.is_backfilled = models.BooleanField(default=False, db_index=True)`.<br>Add `Host.history_complete = models.BooleanField(default=False, db_index=True)`.<br>Add `Host.history_completed_at = models.DateTimeField(null=True, blank=True)`.<br>Add `Host.history_events_found = models.IntegerField(default=0)`.<br>Add compound index on `CrawlTarget(status, kind, priority, next_attempt_at)`. |
+| **Parser** | `crawler/parsers/host.py` | Enforce profile field whitelisting for `kind == "user"`; drop `joined_at`, `event_attended_count`, and set `raw_json = {}`. |
+| **Parser** | `crawler/parsers/sweep.py` | Enrich `parse_list_entry` for backfill tagging (`is_backfilled=True`) and co-host/calendar extraction. |
+| **Spider** | `crawler/spiders/luma.py` | Add handlers for history targets, cursor persistence, cursor reset on 400, and snowball `FrontierItem` yield. Ensure heartbeat update on every batch. |
+| **Pipeline** | `crawler/pipelines.py` | `FrontierPipeline` deduplication and cursor updates; `EventPipeline` backfill flag assignment. |
+| **Middleware** | `crawler/middlewares.py` | `BlockDetectorMiddleware` circuit breaker on 3 consecutive 429/403 blocks. |
+| **Retention** | `lumacrawl/retention.py` | Update `trim_past_event_json` to exempt `is_backfilled=True`. |
+| **Command** | `lumacrawl/management/commands/purge_host.py` | Refine deletion: delete host profile/links, delete events only when orphaned (0 remaining hosts), and block history targets. |
+| **Command** | `lumacrawl/management/commands/enqueue_backfill.py` | New command to seed backfill targets with `--dry-run` and `--apply`. |
 
 ---
 
@@ -246,7 +278,7 @@ All schema updates (`CrawlTarget`, `Host`, `Event` fields and indexes) must foll
 
 ### The Conflict
 - `trim_past_event_json()` runs periodically to prune large `raw_json` payloads from past events to keep storage bounded.
-- Historical backfill by definition crawls past events (dating back months or years).
+- Historical backfill crawls past events (dating back months or years).
 - Without intervention, backfilled events would be wiped by the next retention run.
 
 ### Option Comparison
@@ -254,60 +286,24 @@ All schema updates (`CrawlTarget`, `Host`, `Event` fields and indexes) must foll
 | Metric | Option A: Exemption Flag (`is_backfilled = True`) | Option B: Typed Columns Only (Discard `raw_json`) |
 | :--- | :--- | :--- |
 | **Description** | Keep `raw_json` for backfilled events; exclude from `trim_past_event_json()`. | Drop `raw_json` on ingestion; populate only typed database fields (`Event.name`, `start_at`, etc.). |
-| **Average Row Size** | $\approx 14\text{ KB}$ | $\approx 2\text{ KB}$ |
-| **Storage at 10,000 Events** | $\approx 140\text{ MB}$ | $\approx 20\text{ MB}$ |
-| **Storage at 100,000 Events**| $\approx 1.4\text{ GB}$ | $\approx 200\text{ MB}$ |
+| **Estimated Row Size** | $\approx 14\text{ KB}$ | $\approx 2\text{ KB}$ |
+| **Estimated Storage at 10,000 Events** | $\approx 140\text{ MB}$ | $\approx 20\text{ MB}$ |
+| **Estimated Storage at 100,000 Events**| $\approx 1.4\text{ GB}$ | $\approx 200\text{ MB}$ |
 | **Future Schema Reparsing** | **Fully supported** (raw payload intact for future analysis or new fields). | **Impossible** (any unmapped field is permanently lost). |
 | **Draft / Content Generation**| High fidelity (full access to raw tags, co-host metadata, custom fields). | Standard fidelity (only currently mapped fields). |
 
 ### Recommendation
 **Adopt Option A (Exemption Flag).**  
-At 100,000 events, 1.4 GB of database storage is trivial on modern NVMe drives and PostgreSQL. Preserving `raw_json` provides irreplaceable historical data fidelity, allowing future parsers to extract newly added metadata without re-crawling. An optional setting `BACKFILL_PRESERVE_RAW_JSON = True` will govern this behavior.
+At 100,000 events, 1.4 GB of database storage is trivial on modern NVMe drives and PostgreSQL. Preserving `raw_json` provides irreplaceable historical data fidelity, allowing future parsers to extract newly added metadata without re-crawling. Governed by setting `BACKFILL_PRESERVE_RAW_JSON = True`.
 
 ---
 
-## 7. Scaling Analysis (10x and 100x Growth)
-
-| Metric | Baseline (Current) | 10x Scale (Projected) | 100x Scale (Full India Reach) |
-| :--- | :--- | :--- | :--- |
-| **Events** | 3,825 | ~40,000 | ~400,000 |
-| **Hosts** | 3,683 | ~35,000 | ~350,000 |
-| **Crawl Targets** | 75,712 | ~750,000 | ~7,500,000 |
-| **Database Size (SQLite)**| ~163 MB | ~1.5 GB | ~15 GB |
-| **Frontier Query Latency**| $\approx 2\text{ ms}$ | $\approx 15\text{ ms}$ (with indexes) | $\approx 120\text{ ms}$ (SQLite lock contention) |
-| **PostgreSQL Recommendation**| Optional (SQLite fine) | Recommended | **Mandatory** |
-
-### Required Index Hardening
-To prevent table scans across 7.5M targets, new compound indexes must be created:
-1. `lumacrawl_crawltarget(status, kind, priority, next_attempt_at)` — Accelerates frontier candidate selection.
-2. `lumacrawl_crawltarget(url)` — Unique index already enforced for deduplication.
-3. `lumacrawl_event(luma_id)` — Unique index already enforced.
-4. `lumacrawl_event(is_backfilled, start_at)` — Accelerates retention queries and historical timeline filtering.
-5. `lumacrawl_host(kind, history_complete)` — Rapid discovery of unswept hosts.
-
-### Engine Evaluation
-- **SQLite:** WAL mode handles 10x scale (~1.5 GB) comfortably. At 100x scale (~15 GB), SQLite's single-writer architecture will encounter lock serialization bottlenecks between high-throughput item writing and frontier polling.
-- **PostgreSQL:** Handles multi-worker concurrency, row-level locking (`FOR UPDATE SKIP LOCKED`), and high-volume indexing effortlessly. Migration to PostgreSQL (as proven in Spec 007) is recommended before initiating full-scale 100x backfill.
-
----
-
-## 8. Safety, Politeness & Rate-Limiting Rules
-
-1. **Politeness:** Obey `robots.txt` (`ROBOTSTXT_OBEY = True`). Rate limit capped at $\le 0.5\text{ req/sec}$ for backfill.
-2. **Circuit Breaker:** 3 consecutive 403 or 429 errors will immediately transition `CrawlControl.state` to `paused`, log the incident, and dispatch email/webhook alerts.
-3. **No Live Crawling Without Written Go-Ahead:** Phase 0 strictly produces documentation and plans. Implementation, fixture tests, and any live trial will proceed only upon explicit owner approval.
-4. **Isolated Scratch Databases:** All testing, benchmark generation, and migration proofs will execute against scratch databases (`scratch/test_backfill.sqlite3` or scratch PG).
-
----
-
-## 9. Small-Scale Trial Plan (Pending Written Go-Ahead)
+## 7. Controlled Small-Scale Trial Plan (Pending Your Written Go-Ahead)
 
 Once this spec is approved by the owner, testing will proceed in two controlled stages:
 1. **Stage 1 (Offline Fixture Tests):**
-   - Unit tests using captured JSON fixtures simulating 5 calendar pages and 5 profile pages.
-   - Verification of cursor resumption, deduplication, and snowball target enqueueing.
+   - Unit tests using recorded JSON fixtures simulating 5 calendar pages and 5 profile pages.
+   - Verification of cursor resumption, deduplication, snowball target enqueueing, profile whitelist filtering, and cursor rejection reset.
 2. **Stage 2 (Live Trial — Maximum 10 Calendars and 10 Profiles):**
-   - Strictly bounded trial with hard limit: at most 10 calendars and 10 profiles.
-   - Hard request cap (max 40 HTTP requests total).
-   - Report generated detailing: total requests, response status codes, events discovered (new vs already known), error counts, and rate-limit latency.
-   - Stop and present results to the owner before any broader execution.
+   - Strictly capped at $\le 10$ calendars, $\le 10$ profiles, and a hard safety limit of $\le 40$ HTTP requests.
+   - Generates an audit report showing request counts, status codes, errors, and new vs duplicate events discovered before any full-scale crawling.
