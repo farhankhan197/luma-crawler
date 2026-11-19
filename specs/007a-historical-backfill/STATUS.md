@@ -10,8 +10,8 @@
 
 | Task | Description | Commit ID | Verification Status |
 | :--- | :--- | :--- | :--- |
-| **Task 1** | Schema migration: `cursor`, `cursor_resets`, `is_backfilled`, compound indexes | *Pending commit* | Verified forward/reverse/forward on scratch DB; 100% row count preservation |
-| **Task 2** | Profile parser whitelisting & minification (`raw_json = {}`) | *Pending* | Offline fixture unit tests |
+| **Task 1** | Schema migration: `cursor`, `cursor_resets`, `is_backfilled`, compound indexes | `13ac71f` | Verified forward/reverse/forward on scratch DB; 100% row count preservation |
+| **Task 2** | Profile parser whitelisting & minification (`raw_json = {}`) | *Pending commit* | Verified in `tests/test_spec007a_profile_whitelist.py` (2 passed) |
 | **Task 3** | Snowball routing, tombstone matching by `luma_id`, pagination, cursor reset on 400 | *Pending* | Spider & pipeline fixture tests |
 | **Task 4** | Purge host semantics, full non-tombstone field clearance, Event & EventSnapshot raw_json scrubbing | *Pending* | Scrubbing & non-tombstone verification tests |
 | **Task 5** | Retention job exemption for backfilled events | *Pending* | Retention unit tests |
@@ -45,3 +45,19 @@ Executed via `scratch/verify_spec007a_migration.py` on scratch database copy `sc
 5. Migration applied to active `db.sqlite3`:
    - `PRAGMA integrity_check`: `ok`
    - Total row counts across application tables matched backup with 100% parity.
+
+---
+
+## 2. Task 2 Evidence: Profile Whitelisting & PII Minimization (`REQ-007A-09`, `AC-007A-08`)
+
+Executed `pytest tests/test_spec007a_profile_whitelist.py -v`:
+```text
+tests/test_spec007a_profile_whitelist.py::test_host_pipeline_persists_whitelisted_fields_only PASSED [ 50%]
+tests/test_spec007a_profile_whitelist.py::test_parse_host_enforces_profile_whitelist PASSED [100%]
+======================== 2 passed in 2.34s =========================
+```
+- Verified that `parse_host()` preserves whitelisted public organizer fields (`name`, `slug`, `bio_short`, `avatar_url`, `website`, `timezone`, `is_verified`).
+- Verified that `instagram_handle` is extracted into `social_links['instagram']` for post attribution.
+- Verified that other social handles (`twitter`, `linkedin`, `youtube`, `tiktok`) are completely dropped.
+- Verified that metadata (`joined_at`, `event_attended_count`, `event_together_count`) is set to `None`.
+- Verified that `raw_json` on user profile items and database rows is strictly wiped to `{}`.

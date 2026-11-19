@@ -39,8 +39,14 @@ def parse_host(next_data: dict, *, api_data=None, open_graph=None) -> dict:
     if isinstance(events_raw, dict):
         events_raw = events_raw.get("entries", list(events_raw.values()))
 
-    # Social links from user fields
-    social_links = extract_social_links(user_raw)
+    # Social links: for user profiles, retain strictly Instagram handle/link
+    # to attribute organizers in Instagram posts; drop all other platforms (PII minimization)
+    social_links_all = extract_social_links(user_raw)
+    whitelisted_socials = {}
+    if "instagram" in social_links_all:
+        whitelisted_socials["instagram"] = social_links_all["instagram"]
+    elif user_raw.get("instagram_handle"):
+        whitelisted_socials["instagram"] = f"https://instagram.com/{user_raw['instagram_handle'].lstrip('@')}"
 
     name = (user_raw.get("name") or
             " ".join(filter(None, [user_raw.get("first_name",""), user_raw.get("last_name","")])).strip())
@@ -53,17 +59,16 @@ def parse_host(next_data: dict, *, api_data=None, open_graph=None) -> dict:
         "bio": _first(user_raw, "bio_short", "bio", "about", "description") or "",
         "avatar_url": _first(user_raw, "avatar_url", "photo_url") or "",
         "website": _first(user_raw, "website", "website_url") or "",
-        "social_links": social_links,
-        # Keep the whole public profile payload, including join/count metadata,
-        # instead of discarding everything outside initialData.user.
-        "raw_json": initial,
+        "social_links": whitelisted_socials,
+        # Strictly empty dictionary for user profiles per Spec 007A privacy rules
+        "raw_json": {},
         "partial": partial,
         "timezone": user_raw.get("timezone") or "",
         "is_verified": user_raw.get("is_verified"),
-        "joined_at": _parse_dt(initial.get("joined_at")),
+        "joined_at": None,
         "event_hosted_count": _int_or_none(initial.get("event_hosted_count")),
-        "event_attended_count": _int_or_none(initial.get("event_attended_count")),
-        "event_together_count": _int_or_none(initial.get("event_together_count")),
+        "event_attended_count": None,
+        "event_together_count": None,
         "events": [_extract_event_stub(e) for e in events_raw if isinstance(e, dict)],
     }
 
