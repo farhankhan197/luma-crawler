@@ -1,6 +1,6 @@
 # Spec 007: Operations and Hardening — Status & Verification Evidence
 
-**Status:** Completed and Verified (Pending Owner Acceptance)  
+**Status:** Accepted per Owner Instruction for Spec 007A Kickoff (with AC-007-01 unverified and AC-007-02 partial documented)  
 **Date:** 2026-11-19  
 **Spec Plan Reference:** `docs/spec-driven-plan.md` (lines 480–560)  
 **Commit ID:** `3ab9836` (`REQ-007: operations and hardening complete`) + documentation & hardening update commits  
