@@ -5,11 +5,12 @@ import os
 
 from django.conf import settings
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.http import FileResponse, Http404
 from django.shortcuts import redirect, render
 from django.utils import timezone
+
+from accounts_access import protected_view
 
 from accounts.permissions import ROLE_ADMIN
 from accounts.services import audit
@@ -26,7 +27,7 @@ def _require_admin(user):
         raise PermissionDenied("Only administrators can access this system page.")
 
 
-@login_required
+@protected_view
 def health(request):
     """System health page with traffic light indicators and plain language explanations (REQ-007-05)."""
     # 1. Web application: Green if executing
@@ -89,10 +90,41 @@ def health(request):
     # 8. App Version
     version_status = {"light": "green", "label": APP_VERSION, "detail": "Production hardening and operations baseline."}
 
+    # 9. Active Crawler Scope
+    active_scope = getattr(settings, "CRAWLER_SCOPE", "IN")
+    scope_label = "IN (India events)" if active_scope == "IN" else "ALL (All events)"
+    scope_status = {"light": "green", "label": scope_label, "detail": f"Crawler active boundary mode: {active_scope}."}
+
+    # 10. Backfill Progress & Target Estimates
+    from lumacrawl.models import CrawlTarget, Host
+
+    cals_swept = Host.objects.filter(kind=Host.KIND_CALENDAR, past_events_complete=True).count()
+    cals_pending = CrawlTarget.objects.filter(
+        kind=CrawlTarget.KIND_CALENDAR_HISTORY, status=CrawlTarget.STATUS_PENDING
+    ).count()
+    profs_pending = CrawlTarget.objects.filter(
+        kind=CrawlTarget.KIND_PROFILE_HISTORY, status=CrawlTarget.STATUS_PENDING
+    ).count()
+    total_pending_reqs = int(cals_pending * 1.5 + profs_pending * 1.2)
+    daily_budget = 1000
+    est_batches = max(1, (total_pending_reqs + daily_budget - 1) // daily_budget) if total_pending_reqs > 0 else 0
+    est_finish = f"~{est_batches} daily batch{'es' if est_batches != 1 else ''}" if est_batches > 0 else "Complete"
+    backfill_status = {
+        "light": "green",
+        "label": f"{cals_swept} swept | {cals_pending} cal | {profs_pending} prof",
+        "detail": (
+            f"Calendars swept: {cals_swept}, Calendars pending: {cals_pending}, "
+            f"Profiles pending: {profs_pending}. Estimated finish: {est_finish} "
+            f"({total_pending_reqs:,} reqs remaining at {daily_budget}/day)."
+        ),
+    }
+
     checks = [
         ("Web Application", web_status),
         ("Scheduler Heartbeat", sched_status),
         ("Crawler Status", crawl_status),
+        ("Crawler Scope", scope_status),
+        ("Backfill Progress", backfill_status),
         ("Database Size", db_status),
         ("Last Backup", backup_status),
         ("Queue Delay", queue_status),
@@ -110,7 +142,7 @@ def health(request):
     )
 
 
-@login_required
+@protected_view
 def system_settings_view(request):
     """System settings configuration view (REQ-007-07)."""
     _require_admin(request.user)
@@ -143,7 +175,7 @@ def system_settings_view(request):
     return render(request, "accounts/system/settings.html", context)
 
 
-@login_required
+@protected_view
 def backups_view(request):
     """List database backups and allow manual trigger (REQ-007-03)."""
     _require_admin(request.user)
@@ -169,7 +201,7 @@ def backups_view(request):
     )
 
 
-@login_required
+@protected_view
 def download_backup(request, filename):
     """Safely download an existing backup file (REQ-007-03)."""
     _require_admin(request.user)
@@ -190,7 +222,7 @@ def download_backup(request, filename):
     )
 
 
-@login_required
+@protected_view
 def notifications_view(request):
     """In-app notifications center with mark read support."""
     notifications = Notification.objects.filter(recipient=request.user).order_by("-created_at")

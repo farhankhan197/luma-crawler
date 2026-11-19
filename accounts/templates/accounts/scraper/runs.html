@@ -3,6 +3,7 @@
 {% block breadcrumb %}Scraper runs{% endblock %}
 {% block content %}
 <h1>Scraper runs</h1>
+<p class="text-muted"><strong>Active Crawler Scope:</strong> <span class="badge">{{ active_scope }} ({{ active_scope_label }})</span></p>
 {% if control.pause_reason %}<section class="card" role="alert"><strong>Run paused:</strong> {{ control.pause_reason }}</section>{% endif %}
 {% if not active_run %}
 <section class="card">
@@ -21,8 +22,8 @@
 </section>
 {% endif %}
 <section class="card"><h2>Recent runs</h2>
-{% if runs %}<table><thead><tr><th>Run</th><th>Profile</th><th>Status</th><th>Started</th><th>Pages</th></tr></thead><tbody>
-{% for run in runs %}<tr><td><a href="{% url 'accounts:run_detail' run.pk %}">#{{ run.pk }}</a></td><td>{{ run.profile.name|default:"—" }}</td><td>{{ run.get_status_display }}</td><td>{{ run.started_at|date:"Y-m-d H:i T" }}</td><td>{{ run.stats.pages_fetched|default:0 }}</td></tr>{% endfor %}
+{% if runs %}<table><thead><tr><th>Run</th><th>Profile</th><th>Scope</th><th>Status</th><th>Started</th><th>Pages</th></tr></thead><tbody>
+{% for run in runs %}<tr><td><a href="{% url 'accounts:run_detail' run.pk %}">#{{ run.pk }}</a></td><td>{{ run.profile.name|default:"—" }}</td><td><span class="badge">{{ run.scope|default:"IN" }}</span></td><td>{{ run.get_status_display }}</td><td>{{ run.started_at|date:"Y-m-d H:i T" }}</td><td>{{ run.stats.pages_fetched|default:0 }}</td></tr>{% endfor %}
 </tbody></table>{% else %}<p>No crawl runs yet.</p>{% endif %}
 </section>
 {% endblock %}

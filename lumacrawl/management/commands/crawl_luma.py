@@ -4,8 +4,10 @@ import logging
 import os
 import subprocess
 import sys
+from datetime import timedelta
 from pathlib import Path
 
+from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.db import IntegrityError, transaction
 from django.utils import timezone
@@ -36,16 +38,42 @@ class Command(BaseCommand):
         parser.add_argument("--request-budget", type=int, default=0, help="Hard cap on total requests to issue (0 = unlimited).")
         parser.add_argument("--delay", type=float, default=0.0, help="Download delay between requests in seconds.")
         parser.add_argument("--pagination-limit", type=int, default=20, help="API pagination_limit per sweep request.")
+        parser.add_argument("--per-calendar-page-cap", type=int, default=0, help="Max sweep pages per calendar in a single run (0 = unlimited).")
+        parser.add_argument("--scope", type=str, choices=["IN", "ALL"], default="", help="Crawl scope mode: IN (India events) or ALL (all events). Defaults to settings.CRAWLER_SCOPE.")
 
     def handle(self, *args, **options):
-        run = self._get_or_create_run(options)
+        scope = (options.get("scope") or getattr(settings, "CRAWLER_SCOPE", "IN")).strip().upper()
+        if scope not in ("IN", "ALL"):
+            scope = "IN"
+
+        run = self._get_or_create_run(options, scope=scope)
         now = timezone.now()
         run.status = CrawlRun.STATUS_RUNNING
+        run.scope = scope
         run.process_id = os.getpid()
         run.process_identity = process_identity_token(run.process_id)
         run.process_started_at = now
         run.heartbeat_at = now
-        run.save(update_fields=["status", "process_id", "process_identity", "process_started_at", "heartbeat_at"])
+        run.save(update_fields=["status", "scope", "process_id", "process_identity", "process_started_at", "heartbeat_at"])
+
+        if scope == "ALL":
+            from lumacrawl.models import Host
+            incomplete = Host.objects.filter(excluded=False).exclude(past_events_scope="ALL")
+            incomplete_count = incomplete.count()
+            cals = incomplete.filter(kind=Host.KIND_CALENDAR).count()
+            profs = incomplete.exclude(kind=Host.KIND_CALENDAR).count()
+            seeds_requests = int(cals * 1.5 + profs * 1.2)
+            # Historical snowball discovery yields ~2.5x expansion in relations
+            snowball_multiplier = 2.5
+            snowball_requests = int(seeds_requests * snowball_multiplier)
+            seeds_storage_mb = (seeds_requests * 90.0) / 1024.0
+            snowball_storage_mb = (snowball_requests * 90.0) / 1024.0
+            self.stdout.write(self.style.WARNING("=" * 70))
+            self.stdout.write(self.style.WARNING("DRY-RUN ESTIMATE (ALL MODE)"))
+            self.stdout.write(f"Incomplete hosts under ALL mode: {incomplete_count} (Calendars: {cals}, Profiles: {profs})")
+            self.stdout.write(f"Projected requests (Seeds-only): ~{seeds_requests:,} (~{seeds_storage_mb:.1f} MB)")
+            self.stdout.write(f"Projected requests (With Snowball growth ~{snowball_multiplier}x): ~{snowball_requests:,} (~{snowball_storage_mb:.1f} MB)")
+            self.stdout.write(self.style.WARNING("=" * 70))
 
         control = CrawlControl.get_solo()
         control.state = CrawlControl.STATE_RUNNING
@@ -91,6 +119,9 @@ class Command(BaseCommand):
             command.extend(["-s", f"AUTOTHROTTLE_START_DELAY={options['delay']}"])
         if options.get("pagination_limit"):
             command.extend(["-a", f"pagination_limit={options['pagination_limit']}"])
+        if options.get("per_calendar_page_cap"):
+            command.extend(["-a", f"per_calendar_page_cap={options['per_calendar_page_cap']}"])
+        command.extend(["-a", f"scope={scope}"])
         environment = os.environ.copy()
         environment["SCRAPY_SETTINGS_MODULE"] = "crawler.settings"
 
@@ -123,10 +154,12 @@ class Command(BaseCommand):
         if failure and final_status == CrawlRun.STATUS_FAILED:
             raise CommandError(failure)
 
-    def _get_or_create_run(self, options):
+    def _get_or_create_run(self, options, scope="IN"):
         if options.get("crawl_run_id"):
             try:
                 run = CrawlRun.objects.get(pk=options["crawl_run_id"], active_slot=1)
+                run.scope = scope
+                run.save(update_fields=["scope"])
                 # Ensure any orphaned in_progress targets from prior crashes are reset to pending
                 CrawlTarget.objects.filter(status=CrawlTarget.STATUS_IN_PROGRESS).update(
                     status=CrawlTarget.STATUS_PENDING
@@ -135,23 +168,32 @@ class Command(BaseCommand):
             except CrawlRun.DoesNotExist as exc:
                 raise CommandError("The requested crawl run is no longer active.") from exc
 
-        # Automatic crash recovery for stale active runs & orphaned in-progress targets
+        # Automatic crash recovery for stale active runs & orphaned in-progress targets.
+        # In Docker / container environments, PID namespaces can recycle or mismatch.
+        # A run is considered stale if its OS PID is dead OR if its heartbeat has expired.
         active_run = CrawlRun.objects.filter(active_slot=1).first()
         if active_run:
-            if not process_is_alive(active_run.process_id, active_run.process_identity):
-                now = timezone.now()
+            now = timezone.now()
+            timeout_seconds = int(getattr(settings, "RUN_HEARTBEAT_TIMEOUT_SECONDS", 120))
+            cutoff = now - timedelta(seconds=timeout_seconds)
+            heartbeat = active_run.heartbeat_at or active_run.started_at
+            heartbeat_expired = bool(heartbeat and heartbeat < cutoff)
+            process_dead = not process_is_alive(active_run.process_id, active_run.process_identity)
+
+            if process_dead or heartbeat_expired:
+                reason = "PID was dead" if process_dead else f"heartbeat expired (> {timeout_seconds}s old)"
                 with transaction.atomic():
                     active_run.status = CrawlRun.STATUS_STOPPED
                     active_run.active_slot = None
                     active_run.finished_at = now
-                    _append_event(active_run, "Run recovered automatically on restart after abnormal process exit.")
+                    _append_event(active_run, f"Run recovered automatically on restart ({reason}).")
                     active_run.save(update_fields=["status", "active_slot", "finished_at", "events", "heartbeat_at"])
                     recovered = CrawlTarget.objects.filter(status=CrawlTarget.STATUS_IN_PROGRESS).update(
                         status=CrawlTarget.STATUS_PENDING
                     )
                 self.stdout.write(
                     self.style.WARNING(
-                        f"Recovered stale crawl run #{active_run.pk} (PID {active_run.process_id} was dead) "
+                        f"Recovered stale crawl run #{active_run.pk} ({reason}) "
                         f"and reset {recovered} in-progress targets to pending."
                     )
                 )
@@ -176,6 +218,7 @@ class Command(BaseCommand):
                     profile=profile,
                     status=CrawlRun.STATUS_RUNNING,
                     active_slot=1,
+                    scope=scope,
                     heartbeat_at=timezone.now(),
                     stats={"pages_fetched": 0, "events_new": 0, "events_changed": 0, "hosts_discovered": 0, "blocks_hit": 0},
                     events=["Started from the management command."],

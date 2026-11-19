@@ -5,9 +5,37 @@ Shared pytest fixtures.
 """
 import json
 import os
+import sqlite3
 from pathlib import Path
 
 import pytest
+
+# Safety guard: Refuse to open production db.sqlite3 in test environment
+_LIVE_DB_PATH = (Path(__file__).resolve().parent.parent / "db.sqlite3").resolve()
+_ORIG_SQLITE3_CONNECT = sqlite3.connect
+
+
+def _guarded_sqlite3_connect(*args, **kwargs):
+    target = ""
+    if args:
+        target = str(args[0])
+    elif "database" in kwargs:
+        target = str(kwargs["database"])
+
+    if target and target != ":memory:" and not target.startswith("file:memorydb"):
+        try:
+            target_path = Path(target).resolve()
+            if target_path == _LIVE_DB_PATH:
+                raise RuntimeError(
+                    f"SAFETY GUARD ACTIVATED: Connection to production database '{_LIVE_DB_PATH}' "
+                    "is strictly forbidden in test executions!"
+                )
+        except (ValueError, OSError):
+            pass
+    return _ORIG_SQLITE3_CONNECT(*args, **kwargs)
+
+
+sqlite3.connect = _guarded_sqlite3_connect
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 

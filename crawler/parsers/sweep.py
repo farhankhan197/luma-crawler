@@ -18,6 +18,7 @@ A list entry carries only part of the event, so records built here are marked
 from __future__ import annotations
 
 from crawler.parsers.event import _extract_host_ref, _parse_dt, _first, _float_or_none
+from crawler.urls import normalize_country
 
 
 def _clean_price(val):
@@ -81,7 +82,7 @@ def parse_list_entry(entry: dict, discovered_via: str, *, is_backfilled: bool = 
         "address": _first(geo, "full_address", "address") or "",
         "city": _first(geo, "city") or "",
         "region": _first(geo, "region") or "",
-        "country": _first(geo, "country_code", "country") or "",
+        "country": normalize_country(_first(geo, "country_code", "country") or ""),
         "lat": _float_or_none(_first(coordinate, "latitude", "lat") or _first(event, "latitude", "lat")),
         "lng": _float_or_none(_first(coordinate, "longitude", "lng") or _first(event, "longitude", "lng")),
         "is_free": ticket.get("is_free"),

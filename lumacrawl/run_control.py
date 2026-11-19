@@ -90,6 +90,25 @@ def process_identity_token(pid: int | None) -> str:
 def process_is_alive(pid: int | None, expected_identity: str = "") -> bool:
     if not pid:
         return False
+
+    try:
+        import psutil
+
+        if not psutil.pid_exists(pid):
+            return False
+        try:
+            proc = psutil.Process(pid)
+            if not proc.is_running() or proc.status() == getattr(psutil, "STATUS_ZOMBIE", "zombie"):
+                return False
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            return False
+        if expected_identity:
+            current_identity = process_identity_token(pid)
+            return current_identity == expected_identity
+        return True
+    except ImportError:
+        pass
+
     if os.name == "nt":
         import ctypes
         from ctypes import wintypes
@@ -163,10 +182,13 @@ def start_run(*, actor, profile_slug: str) -> CrawlRun:
         with transaction.atomic():
             if CrawlRun.objects.filter(active_slot=1).exists():
                 raise RunAlreadyActive("A crawl is already active. Wait for it to finish or stop it first.")
+            from django.conf import settings
+            default_scope = getattr(settings, "CRAWLER_SCOPE", "IN")
             run = CrawlRun.objects.create(
                 profile=profile,
                 started_by=actor,
                 status=CrawlRun.STATUS_QUEUED,
+                scope=default_scope,
                 active_slot=1,
                 heartbeat_at=now,
                 stats={"pages_fetched": 0, "events_new": 0, "events_changed": 0, "hosts_discovered": 0, "blocks_hit": 0},

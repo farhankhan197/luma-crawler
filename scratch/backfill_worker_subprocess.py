@@ -17,16 +17,11 @@ if len(sys.argv) < 3:
 db_path = str(Path(sys.argv[1]).resolve())
 mode = sys.argv[2]
 
+os.environ["DATABASE_URL"] = f"sqlite:///{db_path}"
 os.environ["DJANGO_SETTINGS_MODULE"] = "config.settings"
 import django
 
 django.setup()
-
-from django.conf import settings
-from django.db import connection
-
-connection.close()
-settings.DATABASES["default"]["NAME"] = db_path
 
 from scrapy.http import Request, TextResponse
 

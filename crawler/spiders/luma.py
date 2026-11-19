@@ -80,15 +80,26 @@ class LumaSpider(scrapy.Spider):
         snowball_r = str(snowball_region or kwargs.get("snowball_regions", ""))
         self.snowball_regions = [r.strip().lower() for r in snowball_r.split(",") if r.strip()]
         self.pagination_limit = int(kwargs.get("pagination_limit", 20))
+        self.per_calendar_page_cap = int(kwargs.get("per_calendar_page_cap", 0))
+        from django.conf import settings
+        scope_arg = str(kwargs.get("scope") or getattr(settings, "CRAWLER_SCOPE", "IN")).strip().upper()
+        self.scope = "ALL" if scope_arg == "ALL" else "IN"
+        self._scope_countries = ["IN"] if self.scope == "IN" else []
         self._pages_fetched = 0
         self._requests_issued = 0
         self._new_events = 0
         self._changed_events = 0
         self._new_hosts = 0
         self._control_poll_scheduled = False
-        self._scope_countries = ["IN"]
         self._scope_cities = []
         self._scope_categories = []
+
+    def _touch_heartbeat(self):
+        """Update run heartbeat in real-time on every request."""
+        if self.crawl_run_id:
+            from django.utils import timezone
+            from lumacrawl.models import CrawlRun
+            CrawlRun.objects.filter(pk=self.crawl_run_id, active_slot=1).update(heartbeat_at=timezone.now())
 
     @classmethod
     def from_crawler(cls, crawler, *args, **kwargs):
@@ -378,6 +389,7 @@ class LumaSpider(scrapy.Spider):
     # ── Response routing ───────────────────────────────────────────────────
 
     def parse(self, response):
+        self._touch_heartbeat()
         self._pages_fetched += 1
         log_saturation(self._pages_fetched, self._new_events, self._new_hosts)
 
@@ -469,6 +481,7 @@ class LumaSpider(scrapy.Spider):
             logger.debug("Unknown page kind at %s — skipping", canonical_url)
 
     def errback(self, failure):
+        self._touch_heartbeat()
         from scrapy.spidermiddlewares.httperror import HttpError
         from lumacrawl.models import CrawlTarget
 
@@ -586,11 +599,9 @@ class LumaSpider(scrapy.Spider):
             logger.warning("Event at %s has no luma_id — skipping", url)
             return
 
-        # Restrict stored events and host expansion to events located in India.
-        # Luma may provide either the ISO country code or a country name.
-        country = data.get("country")
-        if not _country_in_scope(country, self._scope_countries):
-            logger.debug("Skipping out-of-scope event at %s (country=%r)", url, country)
+        # Restrict stored events and host expansion according to crawler scope.
+        if not self._is_event_in_scope(data):
+            logger.debug("Skipping out-of-scope event at %s (country=%r)", url, data.get("country"))
             return
         page_props = next_data.get("props", {}).get("pageProps", {})
         city = page_props.get("place", {}) or page_props.get("city", {}) or {}
@@ -742,12 +753,13 @@ class LumaSpider(scrapy.Spider):
         events_count = len(result.get("events", []))
         has_more = result.get("has_more", False)
         next_cursor = result.get("next_cursor")
+        status_code = getattr(response, "status", 200)
         logger.info(
             "[SWEEP_REQ] url=%s status=%d latency_ms=%.2f events=%d has_more=%s next_cursor=%s",
-            response.url, response.status, latency_ms, events_count, has_more, next_cursor or "None",
+            response.url, status_code, latency_ms, events_count, has_more, next_cursor or "None",
         )
         for event in result["events"]:
-            if not self._sweep_event_in_scope(event):
+            if not self._is_event_in_scope(event):
                 continue
             item = EventItem()
             for field in EventItem.fields:
@@ -766,6 +778,18 @@ class LumaSpider(scrapy.Spider):
             if target_id:
                 from lumacrawl.models import CrawlTarget
                 CrawlTarget.objects.filter(pk=target_id).update(cursor=next_cursor)
+
+            # Per-calendar cap of N pages per run
+            current_page = int(meta.get("sweep_page", 1))
+            if route == "calendar" and self.per_calendar_page_cap and current_page >= self.per_calendar_page_cap:
+                logger.info(
+                    "per_calendar_page_cap=%d reached for calendar %s (page %d), saving cursor and yielding to next target",
+                    self.per_calendar_page_cap, api_id, current_page,
+                )
+                if target_id:
+                    from lumacrawl.models import CrawlTarget
+                    CrawlTarget.objects.filter(pk=target_id).update(status=CrawlTarget.STATUS_PENDING, cursor=next_cursor)
+                return
 
             if self.event_cap and self._new_events >= self.event_cap:
                 logger.info("event_cap=%d reached during sweep, stopping next page pagination", self.event_cap)
@@ -810,14 +834,53 @@ class LumaSpider(scrapy.Spider):
                 )
             self._record_sweep_complete(route, meta.get("sweep_host_luma_id") or api_id, period)
 
-    def _sweep_event_in_scope(self, event):
-        country = event.get("country")
-        if country and not _country_in_scope(country, self._scope_countries):
+    def _is_event_in_scope(self, event):
+        """Check if an event is in scope according to self.scope ('IN' or 'ALL').
+
+        Rules:
+        - ALL: save every event regardless of country.
+        - IN:
+          - Save events whose country normalizes to 'IN'.
+          - Drop events with explicit non-empty country != 'IN'.
+          - Online events (no country or location_type == 'online'):
+            Saved ONLY if host or calendar is already in the DB as India-based.
+        """
+        if self.scope == "ALL":
+            return True
+
+        from crawler.urls import normalize_country
+        country = normalize_country(event.get("country") or "")
+        if country == "IN":
+            return True
+        if country:
             return False
-        return True
+
+        # Online or unspecified country:
+        from lumacrawl.models import Host
+        cal_id = event.get("calendar_luma_id")
+        if cal_id:
+            cal = Host.objects.filter(luma_id=cal_id).first()
+            if cal and cal.is_india_based():
+                return True
+
+        for host_ref in event.get("hosts", []):
+            h_id = host_ref.get("luma_id") if isinstance(host_ref, dict) else getattr(host_ref, "luma_id", None)
+            if h_id:
+                h = Host.objects.filter(luma_id=h_id).first()
+                if h and h.is_india_based():
+                    return True
+
+        return False
 
     def _event_matches_snowball_filter(self, event):
-        """Check if an event satisfies the optional snowball country/region filter."""
+        """Check if an event satisfies the snowball country/region filter."""
+        if self.scope == "ALL":
+            return True
+
+        # In IN mode, follow snowball relations only from events that are in scope
+        if not self._is_event_in_scope(event):
+            return False
+
         if not self.snowball_countries and not self.snowball_regions:
             return True
 
@@ -900,7 +963,7 @@ class LumaSpider(scrapy.Spider):
             )
             if is_backfilled:
                 host_obj = Host.objects.filter(luma_id=host_luma_id).first()
-                if not host_obj or not host_obj.past_events_complete:
+                if not self._is_host_complete_for_scope(host_obj):
                     history_url = host_sweep_api_url("profile", host_luma_id, "past", limit=self.pagination_limit)
                     yield FrontierItem(
                         url=history_url, kind=CrawlTarget.KIND_PROFILE_HISTORY,
@@ -924,7 +987,7 @@ class LumaSpider(scrapy.Spider):
                 )
                 if is_backfilled:
                     cal_obj = Host.objects.filter(luma_id=calendar_id).first()
-                    if not cal_obj or not cal_obj.past_events_complete:
+                    if not self._is_host_complete_for_scope(cal_obj):
                         cal_history_url = host_sweep_api_url("calendar", calendar_id, "past", limit=self.pagination_limit)
                         yield FrontierItem(
                             url=cal_history_url, kind=CrawlTarget.KIND_CALENDAR_HISTORY,
@@ -932,6 +995,26 @@ class LumaSpider(scrapy.Spider):
                             priority=-10, depth=depth + 1,
                             discovered_from_url=source_url,
                         )
+
+    def _is_host_complete_for_scope(self, host_obj):
+        """Return True if host's past events sweep is complete for current scope.
+
+        Rules:
+        - If host not marked complete: False
+        - If past_events_scope is None/empty (legacy sweep): False (re-swept once)
+        - If past_events_scope == 'ALL': complete for both ALL and IN -> True
+        - If past_events_scope == 'IN': complete for IN only -> True if self.scope == 'IN' else False
+        """
+        if not host_obj or not getattr(host_obj, "past_events_complete", False):
+            return False
+        host_scope = getattr(host_obj, "past_events_scope", None)
+        if not host_scope:
+            return False
+        if host_scope == "ALL":
+            return True
+        if host_scope == "IN":
+            return self.scope == "IN"
+        return False
 
     def _record_sweep_complete(self, route, host_luma_id, period):
         """Mark a route's past list complete and recompute the host flag."""
@@ -948,7 +1031,12 @@ class LumaSpider(scrapy.Spider):
             )
         field = "profile_swept_at" if route in ("profile", "user") else "calendar_swept_at"
         setattr(host, field, timezone.now())
-        host.save(update_fields=[field])
+        current_scope_str = self.scope
+        update_fields = [field]
+        if hasattr(host, "past_events_scope"):
+            host.past_events_scope = current_scope_str
+            update_fields.append("past_events_scope")
+        host.save(update_fields=update_fields)
         self._recompute_past_complete(host)
 
         if route == "calendar":
@@ -957,7 +1045,11 @@ class LumaSpider(scrapy.Spider):
             owners = Host.objects.filter(personal_calendar=host)
             for owner in owners:
                 owner.calendar_swept_at = host.calendar_swept_at
-                owner.save(update_fields=["calendar_swept_at"])
+                owner_fields = ["calendar_swept_at"]
+                if hasattr(owner, "past_events_scope"):
+                    owner.past_events_scope = host.past_events_scope
+                    owner_fields.append("past_events_scope")
+                owner.save(update_fields=owner_fields)
                 self._recompute_past_complete(owner)
 
     @staticmethod

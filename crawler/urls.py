@@ -125,3 +125,29 @@ def host_sweep_api_url(route: str, api_id: str, period: str, cursor=None, limit:
     if cursor:
         params["pagination_cursor"] = cursor
     return f"{path}?{urlencode(params)}"
+
+
+def normalize_country(country: str | None) -> str:
+    """Normalize raw country strings/aliases to uppercase 2-letter ISO alpha-2 codes."""
+    if not country:
+        return ""
+    val = str(country).strip()
+    c = val.casefold()
+    if c in {"in", "india", "bharat", "भारत"}:
+        return "IN"
+    if c in {"us", "usa", "united states", "united states of america"}:
+        return "US"
+    if c in {"uk", "united kingdom", "great britain", "gb"}:
+        return "GB"
+    if c in {"ae", "uae", "united arab emirates"}:
+        return "AE"
+    if c in {"sg", "singapore"}:
+        return "SG"
+    if c in {"ca", "canada"}:
+        return "CA"
+    if c in {"de", "germany", "deutschland"}:
+        return "DE"
+    if len(val) == 2 and val.isalpha():
+        return val.upper()
+    return val
+

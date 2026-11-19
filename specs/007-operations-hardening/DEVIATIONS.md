@@ -84,3 +84,16 @@ All decisions, open items, and deviations recorded per the owner's review instru
   - **Run 1:** List pages p95 between 263 ms and 756 ms; export 100,001 rows in 4.46s (22,415 rows/s) with 1.32 MB memory delta.
   - **Run 2:** List pages p95 between 281 ms and 688 ms; export 100,001 rows in 3.61s (27,670 rows/s) with 1.32 MB memory delta.
   - Confirmed p95 latency stays safely under the 1,000 ms target, and streaming memory is strictly bounded and flat. Production database was never touched.
+
+---
+
+## 9. Protected View Decorator Enforcement on Spec 007 Views
+- **Requirement:** Access control across administrative and operational views.
+- **Deviation / Rectification:** Spec 007 system administration views (`health`, `system_settings_view`, `backups_view`, `download_backup`, `notifications_view` in `accounts/system_views.py`) initially lacked the project-standard `@protected_view` decorator, relying solely on inline role checks or basic redirects.
+- **Resolution:** All Spec 007 system views were updated to use `@protected_view` from `accounts_access`. In particular:
+  - `download_backup` is decorated with `@protected_view` and enforces `_require_admin(request.user)`.
+  - Non-authenticated requests are redirected to `/accounts/login/`.
+  - Authenticated non-admin users receive HTTP 403 `PermissionDenied`.
+  - Authenticated Admin accounts are subject to `RequiredTwoFactorMiddleware`, requiring completed 2FA setup (`totp_confirmed=True`) before access is granted. Admins without completed 2FA are automatically redirected to `/accounts/2fa/setup/`.
+  - Automated tests in `tests/test_spec007_pages.py` verify that anonymous requests, non-admin users, and 2FA-unconfirmed admins are barred from downloading backups.
+

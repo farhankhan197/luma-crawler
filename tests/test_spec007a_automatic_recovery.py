@@ -99,3 +99,84 @@ def test_crawl_luma_refuses_when_active_process_is_alive():
     live_run.active_slot = None
     live_run.status = CrawlRun.STATUS_STOPPED
     live_run.save()
+
+
+@pytest.mark.django_db
+def test_crawl_luma_auto_recovers_stale_heartbeat_in_docker_even_if_pid_alive():
+    """In Docker, PIDs can recycle or match alive container procs (PID 1).
+    A run whose heartbeat is expired must be automatically recovered."""
+    from datetime import timedelta
+    RunProfile.objects.get_or_create(
+        slug="quick_refresh",
+        defaults={"name": "Quick Refresh", "enabled": True},
+    )
+    my_pid = os.getpid()
+    my_identity = process_identity_token(my_pid)
+
+    # Heartbeat 5 minutes old
+    old_heartbeat = timezone.now() - timedelta(seconds=300)
+    stale_docker_run = CrawlRun.objects.create(
+        status=CrawlRun.STATUS_RUNNING,
+        active_slot=1,
+        process_id=my_pid,
+        process_identity=my_identity,
+        heartbeat_at=old_heartbeat,
+        events=["Stalled in container."],
+    )
+
+    cmd = Command()
+    new_run = cmd._get_or_create_run({"crawl_run_id": None})
+
+    stale_docker_run.refresh_from_db()
+    assert stale_docker_run.active_slot is None
+    assert stale_docker_run.status == CrawlRun.STATUS_STOPPED
+    assert any("heartbeat expired" in e for e in stale_docker_run.events)
+
+    assert new_run.pk != stale_docker_run.pk
+    assert new_run.active_slot == 1
+
+
+@pytest.mark.django_db
+def test_slow_healthy_run_plus_second_start_refuses():
+    """Item 6: A slow but healthy run (active PID + heartbeat within timeout) refuses second start without mutating first run."""
+    from datetime import timedelta
+    import psutil
+
+    RunProfile.objects.get_or_create(
+        slug="quick_refresh",
+        defaults={"name": "Quick Refresh", "enabled": True},
+    )
+    my_pid = os.getpid()
+    assert psutil.pid_exists(my_pid)
+    my_identity = process_identity_token(my_pid)
+
+    # Slow run: heartbeat was 50 seconds ago (healthy within 120s threshold)
+    heartbeat_time = timezone.now() - timedelta(seconds=50)
+    healthy_slow_run = CrawlRun.objects.create(
+        status=CrawlRun.STATUS_RUNNING,
+        active_slot=1,
+        process_id=my_pid,
+        process_identity=my_identity,
+        heartbeat_at=heartbeat_time,
+        events=["Actively crawling at 5s delay per request."],
+    )
+
+    cmd = Command()
+    with pytest.raises(CommandError) as exc_info:
+        cmd._get_or_create_run({"crawl_run_id": None})
+
+    assert "A crawl is already active" in str(exc_info.value)
+    assert f"PID {my_pid}" in str(exc_info.value)
+
+    # Verify first run remains healthy and untouched
+    healthy_slow_run.refresh_from_db()
+    assert healthy_slow_run.active_slot == 1
+    assert healthy_slow_run.status == CrawlRun.STATUS_RUNNING
+    assert healthy_slow_run.finished_at is None
+
+    # Clean up
+    healthy_slow_run.active_slot = None
+    healthy_slow_run.status = CrawlRun.STATUS_STOPPED
+    healthy_slow_run.save()
+
+

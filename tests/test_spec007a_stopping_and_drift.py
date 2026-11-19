@@ -21,7 +21,7 @@ def test_stopping_rules_max_pages(caplog):
     """REQ-007A-04 / REQ-007A-07: Spider stops when max_pages is reached and resets in-progress target to pending."""
     import logging
     caplog.set_level(logging.INFO)
-    spider = LumaSpider(max_pages=1)
+    spider = LumaSpider(max_pages=1, scope="ALL")
     target = CrawlTarget.objects.create(
         url="https://api.luma.com/calendar/get-items?calendar_api_id=cal-max-p&period=past",
         kind=CrawlTarget.KIND_CALENDAR_HISTORY,
@@ -73,11 +73,67 @@ def test_stopping_rules_max_pages(caplog):
 
 
 @pytest.mark.django_db
+def test_stopping_rules_per_calendar_page_cap(caplog):
+    """Spider stops paginating a calendar when per_calendar_page_cap is reached, preserving cursor."""
+    import logging
+    caplog.set_level(logging.INFO)
+    spider = LumaSpider(per_calendar_page_cap=2, scope="ALL")
+    target = CrawlTarget.objects.create(
+        url="https://api.luma.com/calendar/get-items?calendar_api_id=cal-cap-test&period=past",
+        kind=CrawlTarget.KIND_CALENDAR_HISTORY,
+        luma_id="cal-cap-test",
+        status=CrawlTarget.STATUS_IN_PROGRESS,
+    )
+
+    api_data = {
+        "entries": [
+            {
+                "api_id": "entry-cap-1",
+                "event": {"api_id": "evt-cap-1", "name": "Event Cap 1", "url": "evt-cap-1"},
+            }
+        ],
+        "has_more": True,
+        "next_cursor": "cursor-page-3",
+    }
+    req = Request(url=target.url)
+    resp = TextResponse(
+        url=target.url,
+        status=200,
+        headers={"Content-Type": b"application/json"},
+        body=b"{}",
+        encoding="utf-8",
+        request=req,
+    )
+    # Simulate page 2 response
+    resp.meta.update({
+        "target_id": target.id,
+        "sweep_route": "calendar",
+        "sweep_api_id": "cal-cap-test",
+        "sweep_period": "past",
+        "sweep_page": 2,
+        "is_backfilled": True,
+    })
+
+    items = list(spider._handle_sweep_api(resp, api_data))
+
+    # Event is yielded
+    assert any(isinstance(i, EventItem) for i in items)
+    # Next page request is NOT yielded because per_calendar_page_cap=2 is reached
+    assert not any(isinstance(i, Request) for i in items)
+    assert "per_calendar_page_cap=2 reached for calendar cal-cap-test" in caplog.text
+
+    # Target retains stored cursor and status is reset to pending for next batch
+    target.refresh_from_db()
+    assert target.cursor == "cursor-page-3"
+    assert target.status == CrawlTarget.STATUS_PENDING
+
+
+@pytest.mark.django_db
 def test_stopping_rules_event_cap(caplog):
     """REQ-007A-04 / REQ-007A-07: Spider stops when event_cap is reached and saves cursor for next run."""
     import logging
     caplog.set_level(logging.INFO)
-    spider = LumaSpider(event_cap=2)
+    spider = LumaSpider(event_cap=2, scope="ALL")
     target = CrawlTarget.objects.create(
         url="https://api.luma.com/calendar/get-items?calendar_api_id=cal-evt-cap&period=past",
         kind=CrawlTarget.KIND_CALENDAR_HISTORY,

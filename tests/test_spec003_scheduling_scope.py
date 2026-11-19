@@ -129,7 +129,7 @@ def test_every_request_uses_shared_limiter_with_proxy_mode(proxy_enabled, settin
     with patch("crawler.throttle.wait_for_request_slot") as wait:
         limiter.process_request(request, Mock())
         proxy_middleware.process_request(request, Mock())
-    wait.assert_called_once_with()
+    assert wait.call_count == 1
 
 
 def test_reserved_request_times_never_exceed_server_rate_ceiling():

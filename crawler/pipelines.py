@@ -13,6 +13,7 @@ from __future__ import annotations
 import logging
 
 from crawler.parsers.sweep import _clean_price
+from crawler.urls import normalize_country
 
 from scrapy.exceptions import DropItem
 
@@ -104,7 +105,51 @@ class EventPipeline:
         from crawler.items import EventItem
         if not isinstance(item, EventItem):
             return item
-        return self._save_event(dict(item))
+        from django.conf import settings
+        scope = getattr(spider, "scope", getattr(settings, "CRAWLER_SCOPE", "IN"))
+        data = dict(item)
+        if not self._is_event_in_scope(data, scope):
+            logger.info("EventPipeline: dropping out-of-scope event %s under scope=%s", data.get("luma_id"), scope)
+            raise DropItem(f"Event {data.get('luma_id')} outside scope {scope}")
+        return self._save_event(data)
+
+    @classmethod
+    def _is_event_in_scope(cls, data: dict, scope: str) -> bool:
+        """Check if an event matches the active scope ('IN' or 'ALL').
+
+        Rules:
+        - ALL: save every event regardless of country.
+        - IN:
+          - Save events whose country normalizes to 'IN'.
+          - Drop events with explicit non-empty country != 'IN'.
+          - Online events (no country or location_type == 'online'):
+            Saved ONLY if host or calendar is already in the DB as India-based.
+        """
+        if scope == "ALL":
+            return True
+
+        from crawler.urls import normalize_country
+        country = normalize_country(data.get("country") or "")
+        if country == "IN":
+            return True
+        if country:
+            return False
+
+        from lumacrawl.models import Host
+        cal_id = data.get("calendar_luma_id")
+        if cal_id:
+            cal = Host.objects.filter(luma_id=cal_id).first()
+            if cal and cal.is_india_based():
+                return True
+
+        for h in data.get("hosts") or []:
+            h_id = h.get("luma_id") if isinstance(h, dict) else getattr(h, "luma_id", None)
+            if h_id:
+                host_obj = Host.objects.filter(luma_id=h_id).first()
+                if host_obj and host_obj.is_india_based():
+                    return True
+
+        return False
 
     @classmethod
     def _save_event(cls, data: dict) -> dict:
@@ -185,7 +230,7 @@ class EventPipeline:
             "address": data.get("address", "") or (existing.address if existing else ""),
             "city": data.get("city", "") or (existing.city if existing else ""),
             "region": data.get("region", "") or (existing.region if existing else ""),
-            "country": data.get("country", "") or (existing.country if existing else ""),
+            "country": normalize_country(data.get("country", "") or (existing.country if existing else "")),
             "lat": data.get("lat") if data.get("lat") is not None else getattr(existing, "lat", None),
             "lng": data.get("lng") if data.get("lng") is not None else getattr(existing, "lng", None),
             "is_free": data.get("is_free") if data.get("is_free") is not None else getattr(existing, "is_free", None),
@@ -354,7 +399,7 @@ class FrontierPipeline:
                 "kind": data.get("kind", "event"),
                 "source": CrawlTarget.SOURCE_SEED if data.get("kind") in {"seed", "city", "category"} else CrawlTarget.SOURCE_DISCOVERED,
                 "luma_id": luma_id,
-                "country": data.get("country") or "",
+                "country": normalize_country(data.get("country") or ""),
                 "status": CrawlTarget.STATUS_PENDING,
                 "priority": data.get("priority", 0),
                 "depth": data.get("depth", 0),
@@ -365,7 +410,7 @@ class FrontierPipeline:
         )
         # Refresh country metadata on targets that were seeded before the
         # India-only filter was added, without resetting their crawl status.
-        country = data.get("country", "")
+        country = normalize_country(data.get("country", ""))
         updates = {}
         if country and target.country != country:
             updates["country"] = country

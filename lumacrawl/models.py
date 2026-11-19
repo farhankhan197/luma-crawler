@@ -75,9 +75,25 @@ class Host(models.Model):
 
     # Sweep completeness. Timestamps are set only when a route's past list
     # reached its last page without error.
+    SCOPE_IN = "IN"
+    SCOPE_ALL = "ALL"
+    SCOPE_CHOICES = [
+        (SCOPE_IN, "India events"),
+        (SCOPE_ALL, "All events"),
+    ]
+
     profile_swept_at = models.DateTimeField(null=True, blank=True)
     calendar_swept_at = models.DateTimeField(null=True, blank=True)
     past_events_complete = models.BooleanField(default=False, db_index=True)
+    past_events_scope = models.CharField(
+        max_length=10,
+        choices=SCOPE_CHOICES,
+        null=True,
+        blank=True,
+        default=None,
+        db_index=True,
+        help_text="Scope under which past events were last fully swept ('IN' or 'ALL'). Null indicates unknown legacy sweep requiring re-sweep.",
+    )
 
     # Learning: EMA of new events found per host crawl
     yield_score = models.FloatField(
@@ -127,6 +143,24 @@ class Host(models.Model):
                 "raw_json", "excluded", "opted_out", "opted_out_at", "opt_out_reason",
             ]
         )
+
+    def is_india_based(self) -> bool:
+        """Return True if host or calendar is established in the database as India-based.
+
+        Criteria:
+        1. Timezone matches exact 'Asia/Kolkata' or 'Asia/Calcutta' (never substring 'ist').
+        2. Has at least one associated physical event located in India (country='IN')
+           via calendar_events or event_hosts.
+        """
+        if self.timezone:
+            tz = self.timezone.strip().lower()
+            if tz in ("asia/kolkata", "asia/calcutta"):
+                return True
+        if self.calendar_events.filter(country="IN").exists():
+            return True
+        if self.event_hosts.filter(event__country="IN").exists():
+            return True
+        return False
 
 
 # ---------------------------------------------------------------------------
@@ -523,6 +557,13 @@ class CrawlRun(models.Model):
     process_identity = models.CharField(max_length=64, blank=True)
     process_started_at = models.DateTimeField(null=True, blank=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_COMPLETED, db_index=True)
+    scope = models.CharField(
+        max_length=10,
+        choices=Host.SCOPE_CHOICES,
+        default=Host.SCOPE_IN,
+        db_index=True,
+        help_text="Active crawler scope for this run: IN or ALL.",
+    )
     active_slot = models.PositiveSmallIntegerField(null=True, blank=True, editable=False)
     stats = models.JSONField(
         default=dict,

@@ -7,8 +7,8 @@ from lumacrawl.models import Host
 
 @pytest.mark.django_db
 def test_snowball_filter_default_allows_all():
-    """When no snowball filter is set, relations are enqueued for all countries."""
-    spider = LumaSpider(max_depth=5)
+    """When no snowball filter is set under ALL scope, relations are enqueued for all countries."""
+    spider = LumaSpider(max_depth=5, scope="ALL")
     
     in_event = {
         "luma_id": "evt-in-1",

@@ -5,12 +5,12 @@ import json
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import get_user_model
-from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
+from accounts_access import protected_view
 from accounts.models import InstagramPage, PageMembership
 from accounts.permissions import ROLE_ADMIN, can
 from accounts.services import audit
@@ -26,7 +26,7 @@ from lumacrawl.post_scheduler import replan_page, schedule_post
 User = get_user_model()
 
 
-@login_required
+@protected_view
 def pages_list(request):
     """List all Instagram pages with status badges and post counts."""
     is_admin = request.user.groups.filter(name=ROLE_ADMIN).exists()
@@ -61,7 +61,7 @@ def pages_list(request):
     )
 
 
-@login_required
+@protected_view
 def page_overview(request, slug):
     """Page detail overview with statistics, active rules, emergency stop, and team."""
     page = get_object_or_404(InstagramPage, slug=slug)
@@ -99,7 +99,7 @@ def page_overview(request, slug):
     )
 
 
-@login_required
+@protected_view
 def all_posts(request, slug=None):
     """List of all posts with state filters and search."""
     page = None
@@ -141,7 +141,7 @@ def all_posts(request, slug=None):
     )
 
 
-@login_required
+@protected_view
 def page_calendar(request, slug=None):
     """Calendar view showing scheduled slots and posts."""
     page = None
@@ -192,7 +192,7 @@ def page_calendar(request, slug=None):
     )
 
 
-@login_required
+@protected_view
 def page_schedule_limits(request, slug):
     """Edit page schedule limits and publishing rules."""
     page = get_object_or_404(InstagramPage, slug=slug)
@@ -309,7 +309,7 @@ def page_schedule_limits(request, slug):
     )
 
 
-@login_required
+@protected_view
 def page_team(request, slug):
     """View and manage team memberships for a page."""
     page = get_object_or_404(InstagramPage, slug=slug)
@@ -385,7 +385,7 @@ def page_team(request, slug):
     )
 
 
-@login_required
+@protected_view
 def toggle_emergency_stop_view(request, slug=None):
     """Activate or clear emergency stop (global or page-scoped)."""
     if request.method != "POST":

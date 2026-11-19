@@ -30,11 +30,15 @@ def runs(request):
             return redirect("accounts:run_detail", run_id=run.pk)
 
     active_run = CrawlRun.objects.filter(active_slot=1).first()
+    from django.conf import settings
+    active_scope = getattr(settings, "CRAWLER_SCOPE", "IN")
     context = {
         "runs": CrawlRun.objects.select_related("profile", "started_by").order_by("-started_at")[:50],
         "profiles": RunProfile.objects.filter(enabled=True),
         "active_run": active_run,
         "control": CrawlControl.objects.filter(pk=1).first(),
+        "active_scope": active_scope,
+        "active_scope_label": "India events" if active_scope == "IN" else "All events",
     }
     return render(request, "accounts/scraper/runs.html", context)
 

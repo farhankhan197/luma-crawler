@@ -23,14 +23,27 @@ def test_real_os_process_kill_and_resume():
     if scratch_db.exists():
         scratch_db.unlink()
 
-    # 1. Create scratch database with full schema by copying active or running migrations
-    # Copy active db.sqlite3 schema and seed required row
+    # 1. Create scratch database with full schema by running migrations (never touching live db.sqlite3)
+    env = dict(sys.modules["os"].environ)
+    env["DATABASE_URL"] = f"sqlite:///{scratch_db.resolve()}"
+    subprocess.run(
+        [sys.executable, str(Path(settings.BASE_DIR) / "manage.py"), "migrate", "--noinput"],
+        cwd=str(settings.BASE_DIR),
+        env=env,
+        check=True,
+        capture_output=True,
+    )
+
     conn = sqlite3.connect(scratch_db)
-    active_conn = sqlite3.connect(Path(settings.BASE_DIR) / "db.sqlite3")
-    active_conn.backup(conn)
-    active_conn.close()
 
     # Clear application test rows from scratch db to ensure clean slate
+    cols = [r[1] for r in conn.execute("PRAGMA table_info(lumacrawl_host)").fetchall()]
+    if "past_events_scope" not in cols:
+        conn.execute("ALTER TABLE lumacrawl_host ADD COLUMN past_events_scope varchar(10) DEFAULT NULL")
+    run_cols = [r[1] for r in conn.execute("PRAGMA table_info(lumacrawl_crawlrun)").fetchall()]
+    if "scope" not in run_cols:
+        conn.execute("ALTER TABLE lumacrawl_crawlrun ADD COLUMN scope varchar(10) NOT NULL DEFAULT 'IN'")
+
     conn.execute("DELETE FROM lumacrawl_event")
     conn.execute("DELETE FROM lumacrawl_eventhost")
     conn.execute("DELETE FROM lumacrawl_crawltarget")
@@ -41,8 +54,8 @@ def test_real_os_process_kill_and_resume():
         "INSERT INTO lumacrawl_host ("
         "luma_id, kind, slug, name, bio, avatar_url, website, social_links, "
         "raw_json, excluded, yield_score, timezone, past_events_complete, "
-        "opt_out_reason, opted_out, cover_image_permission"
-        ") VALUES (?, 'calendar', 'fixture-calendar', 'Fixture Calendar', '', '', '', '{}', '{}', 0, 0.0, '', 0, '', 0, 'none')",
+        "opt_out_reason, opted_out, cover_image_permission, past_events_scope"
+        ") VALUES (?, 'calendar', 'fixture-calendar', 'Fixture Calendar', '', '', '', '{}', '{}', 0, 0.0, '', 0, '', 0, 'none', 'IN')",
         (cal_id,),
     )
     conn.execute(
@@ -60,7 +73,7 @@ def test_real_os_process_kill_and_resume():
 
     # 2. Launch Worker 1 (Real OS Subprocess)
     proc1 = subprocess.Popen(
-        [sys.executable, str(worker_script), str(scratch_db), "page1"],
+        [sys.executable, "-u", str(worker_script), str(scratch_db), "page1"],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
@@ -68,7 +81,7 @@ def test_real_os_process_kill_and_resume():
 
     # 3. Wait for Worker 1 to reach mid-run checkpoint
     ready = False
-    for line in proc1.stdout:
+    for line in iter(proc1.stdout.readline, ""):
         if "READY_FOR_KILL" in line:
             ready = True
             break
