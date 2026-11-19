@@ -202,6 +202,7 @@ class EventPipeline:
             "raw_json": data.get("raw_json", {}) if (not partial or existing is None) else (existing.raw_json if existing else {}),
             "content_hash": cls._content_hash(data, partial, existing),
             "is_partial": partial,
+            "is_backfilled": bool(data.get("is_backfilled")) or bool(getattr(existing, "is_backfilled", False)),
             "last_seen_at": now,
         }
         return defaults
@@ -335,6 +336,13 @@ class FrontierPipeline:
         if not url:
             raise DropItem("FrontierItem missing url")
 
+        luma_id = data.get("luma_id") or ""
+        if luma_id:
+            from lumacrawl.models import Host
+            if Host.objects.filter(luma_id=luma_id, excluded=True).exists():
+                logger.info("FrontierPipeline: dropping target for tombstoned host %s", luma_id)
+                return data
+
         discovered_from = None
         if data.get("discovered_from_url"):
             df_url = canonicalise(data["discovered_from_url"])
@@ -345,11 +353,13 @@ class FrontierPipeline:
             defaults={
                 "kind": data.get("kind", "event"),
                 "source": CrawlTarget.SOURCE_SEED if data.get("kind") in {"seed", "city", "category"} else CrawlTarget.SOURCE_DISCOVERED,
-                "luma_id": data.get("luma_id") or "",
+                "luma_id": luma_id,
                 "country": data.get("country") or "",
                 "status": CrawlTarget.STATUS_PENDING,
                 "priority": data.get("priority", 0),
                 "depth": data.get("depth", 0),
+                "cursor": data.get("cursor", "") or "",
+                "cursor_resets": data.get("cursor_resets", 0) or 0,
                 "discovered_from": discovered_from,
             },
         )
@@ -362,6 +372,10 @@ class FrontierPipeline:
         kind = data.get("kind")
         if kind and target.kind != kind:
             updates["kind"] = kind
+        if data.get("cursor") and target.cursor != data["cursor"]:
+            updates["cursor"] = data["cursor"]
+        if data.get("cursor_resets") is not None and target.cursor_resets != data["cursor_resets"]:
+            updates["cursor_resets"] = data["cursor_resets"]
         if created:
             source = CrawlTarget.SOURCE_SEED if kind in {"seed", "city", "category"} else CrawlTarget.SOURCE_DISCOVERED
             updates["source"] = source

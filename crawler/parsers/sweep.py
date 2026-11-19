@@ -39,7 +39,7 @@ def _clean_price(val):
         return None
 
 
-def parse_list_entry(entry: dict, discovered_via: str) -> dict | None:
+def parse_list_entry(entry: dict, discovered_via: str, *, is_backfilled: bool = False) -> dict | None:
     """Turn one calendar/profile list entry into a partial event record."""
     if not isinstance(entry, dict):
         return None
@@ -99,16 +99,17 @@ def parse_list_entry(entry: dict, discovered_via: str) -> dict | None:
         "hosts": host_refs,
         "discovered_via": discovered_via,
         "partial": True,
+        "is_backfilled": is_backfilled,
         "raw_json": entry,
     }
 
 
-def parse_sweep_response(api_response: dict, discovered_via: str) -> dict:
+def parse_sweep_response(api_response: dict, discovered_via: str, *, is_backfilled: bool = False) -> dict:
     """Parse one page of a host-sweep response."""
     entries = api_response.get("entries") or []
     events = []
     for entry in entries:
-        parsed = parse_list_entry(entry, discovered_via)
+        parsed = parse_list_entry(entry, discovered_via, is_backfilled=is_backfilled)
         if parsed:
             events.append(parsed)
     return {

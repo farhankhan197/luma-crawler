@@ -11,8 +11,8 @@
 | Task | Description | Commit ID | Verification Status |
 | :--- | :--- | :--- | :--- |
 | **Task 1** | Schema migration: `cursor`, `cursor_resets`, `is_backfilled`, compound indexes | `13ac71f` | Verified forward/reverse/forward on scratch DB; 100% row count preservation |
-| **Task 2** | Profile parser whitelisting & minification (`raw_json = {}`) | *Pending commit* | Verified in `tests/test_spec007a_profile_whitelist.py` (2 passed) |
-| **Task 3** | Snowball routing, tombstone matching by `luma_id`, pagination, cursor reset on 400 | *Pending* | Spider & pipeline fixture tests |
+| **Task 2** | Profile parser whitelisting & minification (`raw_json = {}`) | `fd30536` | Verified in `tests/test_spec007a_profile_whitelist.py` (2 passed) |
+| **Task 3** | Snowball routing, tombstone matching by `luma_id`, pagination, cursor reset on 400 | *Pending commit* | Verified in `tests/test_spec007a_routing_snowball.py` (9 passed) |
 | **Task 4** | Purge host semantics, full non-tombstone field clearance, Event & EventSnapshot raw_json scrubbing | *Pending* | Scrubbing & non-tombstone verification tests |
 | **Task 5** | Retention job exemption for backfilled events | *Pending* | Retention unit tests |
 | **Task 6** | Incomplete depth truncation reporting command | *Pending* | CLI tests |
@@ -61,3 +61,30 @@ tests/test_spec007a_profile_whitelist.py::test_parse_host_enforces_profile_white
 - Verified that other social handles (`twitter`, `linkedin`, `youtube`, `tiktok`) are completely dropped.
 - Verified that metadata (`joined_at`, `event_attended_count`, `event_together_count`) is set to `None`.
 - Verified that `raw_json` on user profile items and database rows is strictly wiped to `{}`.
+
+---
+
+## 3. Task 3 Evidence: Snowball Routing, Pagination, Anti-Starvation & Cursor Resets (`REQ-007A-01`..`REQ-007A-06`)
+
+Executed `pytest tests/test_spec007a_routing_snowball.py -v`:
+```text
+tests/test_spec007a_routing_snowball.py::test_enqueue_backfill_command PASSED [ 11%]
+tests/test_spec007a_routing_snowball.py::test_frontier_pipeline_matches_tombstones_by_luma_id PASSED [ 22%]
+tests/test_spec007a_routing_snowball.py::test_frontier_pipeline_persists_cursor_and_cursor_resets PASSED [ 33%]
+tests/test_spec007a_routing_snowball.py::test_spider_batch_claim_guarantees_backfill_share PASSED [ 44%]
+tests/test_spec007a_routing_snowball.py::test_spider_heartbeat_isolation PASSED [ 55%]
+tests/test_spec007a_routing_snowball.py::test_depth_limit_truncation_logging PASSED [ 66%]
+tests/test_spec007a_routing_snowball.py::test_cursor_reset_on_400 PASSED [ 77%]
+tests/test_spec007a_routing_snowball.py::test_block_detector_middleware_trips_on_repeated_400 PASSED [ 88%]
+tests/test_spec007a_routing_snowball.py::test_rate_limiter_off_peak_definition PASSED [100%]
+======================== 9 passed in 2.07s =========================
+```
+- Verified `enqueue_backfill` management command (`--dry-run` and `--apply`).
+- Verified `FrontierPipeline` matches tombstones by `luma_id` and drops enqueueing.
+- Verified `CrawlTarget.cursor` and `cursor_resets` persistence and deduplication by URL.
+- Verified anti-starvation: in a 50-target batch, backfill receives guaranteed 20% share (10 slots minimum).
+- Verified heartbeat isolation: spider updates `CrawlRun.heartbeat_at` only; does NOT touch `CrawlControl.scheduler_heartbeat_at`.
+- Verified depth limit truncation logging (`"incomplete: depth limit hit for target <url> (depth=<depth> >= max_depth=<max_depth>); stopping snowball branch"`).
+- Verified max 1 cursor reset on HTTP 400; second 400 marks target `STATUS_FAILED` with status code 400.
+- Verified repeated 400 circuit breaker trips after 3 consecutive errors and pauses run (`STATE_PAUSED`).
+- Verified off-peak (00:00 to 06:00 UTC) ceiling (0.5 RPS) and peak ceiling (0.2 RPS) under global 1.0 RPS override.

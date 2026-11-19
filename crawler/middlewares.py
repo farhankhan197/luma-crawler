@@ -57,6 +57,9 @@ class BlockDetectorMiddleware:
         if response.status in (403, 429):
             return self._handle_block(request, response, spider, reason=f"HTTP {response.status}")
 
+        if response.status == 400 and request.meta.get("cursor_resets", 0) >= 1:
+            return self._handle_block(request, response, spider, reason="repeated HTTP 400 cursor rejection")
+
         # Challenge page detection (content-based)
         body_lower = response.body[:4096].lower()
         if any(pat in body_lower for pat in _CHALLENGE_PATTERNS):
@@ -121,7 +124,8 @@ class GlobalRateLimitMiddleware:
     def process_request(self, request, spider):
         from crawler.throttle import wait_for_request_slot
 
-        wait_for_request_slot()
+        is_backfill = bool(request.meta.get("is_backfilled"))
+        wait_for_request_slot(is_backfill=is_backfill)
 
     def process_response(self, request, response, spider):
         proxy_pk = request.meta.get("_proxy_pk")

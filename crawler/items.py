@@ -51,6 +51,7 @@ class EventItem(scrapy.Item):
     # Raw / meta
     raw_json = scrapy.Field()
     partial = scrapy.Field()
+    is_backfilled = scrapy.Field()
     discovered_via = scrapy.Field()
     source_url = scrapy.Field()  # canonical URL this came from
 
@@ -85,6 +86,8 @@ class FrontierItem(scrapy.Item):
     country = scrapy.Field()
     priority = scrapy.Field()
     depth = scrapy.Field()
+    cursor = scrapy.Field()
+    cursor_resets = scrapy.Field()
     discovered_from_url = scrapy.Field()
     manual_submission_id = scrapy.Field()
     requeue = scrapy.Field()

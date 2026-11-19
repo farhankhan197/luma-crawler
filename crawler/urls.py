@@ -110,7 +110,7 @@ def host_sweep_api_url(route: str, api_id: str, period: str, cursor=None, limit:
     if route == "calendar":
         path = f"{LUMA_API_BASE}/calendar/get-items"
         params = {"calendar_api_id": api_id}
-    elif route == "profile":
+    elif route in ("profile", "user"):
         path = f"{LUMA_API_BASE}/user/profile/events-hosting"
         params = {"user_api_id": api_id}
     else:

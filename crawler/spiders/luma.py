@@ -257,10 +257,29 @@ class LumaSpider(scrapy.Spider):
                 CrawlTarget.KIND_HOST_CALENDAR,
                 CrawlTarget.KIND_CALENDAR,
             ))
+        elif self.only_filter == "backfill":
+            target_query = target_query.filter(kind__in=(
+                CrawlTarget.KIND_CALENDAR_HISTORY,
+                CrawlTarget.KIND_PROFILE_HISTORY,
+            ))
         elif self.only_filter == "manual_queue":
             target_query = target_query.filter(source=CrawlTarget.SOURCE_MANUAL)
 
-        targets = list(target_query[:batch_size])
+        backfill_kinds = (CrawlTarget.KIND_CALENDAR_HISTORY, CrawlTarget.KIND_PROFILE_HISTORY)
+        backfill_target_query = target_query.filter(kind__in=backfill_kinds)
+        live_target_query = target_query.exclude(kind__in=backfill_kinds)
+
+        # Anti-starvation 20% batch share: guaranteed slots for backfill when backfill targets exist
+        backfill_share = max(1, int(batch_size * 0.20))
+        backfill_targets = list(backfill_target_query[:backfill_share])
+        remaining_slots = batch_size - len(backfill_targets)
+        live_targets = list(live_target_query[:remaining_slots])
+
+        if len(live_targets) < remaining_slots:
+            additional = list(backfill_target_query[len(backfill_targets):len(backfill_targets) + (remaining_slots - len(live_targets))])
+            backfill_targets.extend(additional)
+
+        targets = live_targets + backfill_targets
 
         if not targets:
             return
@@ -275,6 +294,36 @@ class LumaSpider(scrapy.Spider):
             if self.dry_run:
                 logger.info("[DRY RUN] Would fetch: %s", target.url)
                 CrawlTarget.objects.filter(id=target.id).update(status=CrawlTarget.STATUS_DONE)
+                continue
+
+            if target.kind in (CrawlTarget.KIND_CALENDAR_HISTORY, CrawlTarget.KIND_PROFILE_HISTORY):
+                route = "calendar" if target.kind == CrawlTarget.KIND_CALENDAR_HISTORY else "profile"
+                api_id = target.luma_id or ""
+                period = "past"
+                req_url = host_sweep_api_url(route, api_id, period, cursor=target.cursor or None)
+                yield scrapy.Request(
+                    url=req_url,
+                    callback=self.parse,
+                    errback=self.errback,
+                    meta={
+                        "target_id": target.id,
+                        "target_kind": target.kind,
+                        "target_luma_id": target.luma_id,
+                        "target_depth": target.depth,
+                        "target_url": target.url,
+                        "source_url": target.url,
+                        "depth": target.depth,
+                        "sweep_route": route,
+                        "sweep_api_id": api_id,
+                        "sweep_host_luma_id": api_id,
+                        "sweep_period": period,
+                        "pagination_cursor": target.cursor or "",
+                        "cursor_resets": target.cursor_resets,
+                        "is_backfilled": True,
+                        "is_cursor_pagination": bool(target.cursor),
+                    },
+                    dont_filter=True,
+                )
                 continue
 
             yield scrapy.Request(
@@ -383,10 +432,57 @@ class LumaSpider(scrapy.Spider):
             logger.debug("Unknown page kind at %s — skipping", canonical_url)
 
     def errback(self, failure):
+        from scrapy.spidermiddlewares.httperror import HttpError
+        from lumacrawl.models import CrawlTarget
+
         request = failure.request
         target_id = request.meta.get("target_id")
         url = request.meta.get("target_url", request.url)
         logger.warning("Request failed: %s — %s", url, failure.getErrorMessage())
+
+        if failure.check(HttpError):
+            response = failure.value.response
+            if response.status == 400 and (request.meta.get("pagination_cursor") or request.meta.get("is_cursor_pagination")):
+                if target_id:
+                    target = CrawlTarget.objects.filter(pk=target_id).first()
+                    if target and target.cursor_resets < 1:
+                        logger.warning(
+                            "Invalid or expired pagination cursor for %s; resetting cursor to restart from beginning",
+                            url,
+                        )
+                        CrawlTarget.objects.filter(pk=target.pk).update(
+                            cursor="",
+                            cursor_resets=1,
+                            status=CrawlTarget.STATUS_PENDING,
+                            next_attempt_at=None,
+                        )
+                        route = request.meta.get("sweep_route")
+                        api_id = request.meta.get("sweep_api_id")
+                        period = request.meta.get("sweep_period", "past")
+                        restart_url = host_sweep_api_url(route, api_id, period, cursor=None)
+                        retry_meta = {k: v for k, v in request.meta.items() if not k.startswith("download_")}
+                        retry_meta["cursor_resets"] = 1
+                        retry_meta["pagination_cursor"] = ""
+                        retry_meta["is_cursor_pagination"] = False
+                        if hasattr(self, "crawler") and self.crawler and self.crawler.engine:
+                            self.crawler.engine.crawl(
+                                scrapy.Request(
+                                    url=restart_url,
+                                    callback=self.parse,
+                                    errback=self.errback,
+                                    meta=retry_meta,
+                                    dont_filter=True,
+                                )
+                            )
+                        return
+                    else:
+                        CrawlTarget.objects.filter(pk=target.pk).update(
+                            status=CrawlTarget.STATUS_FAILED,
+                            last_status_code=400,
+                        )
+                        self._sweep_failed(request)
+                        return
+
         if request.meta.get("sweep_route"):
             self._sweep_failed(request)
             return
@@ -584,6 +680,7 @@ class LumaSpider(scrapy.Spider):
                 "sweep_host_luma_id": host_luma_id,
                 "sweep_period": period,
                 "sweep_page": 1,
+                "is_backfilled": (period == "past"),
             }
             yield scrapy.Request(
                 url=host_sweep_api_url(route, api_id, period),
@@ -600,8 +697,10 @@ class LumaSpider(scrapy.Spider):
         period = meta.get("sweep_period", "future")
         depth = meta.get("depth", 1)
         source_url = meta.get("source_url", response.url)
+        target_id = meta.get("target_id")
+        is_backfilled = meta.get("is_backfilled", False) or (period == "past")
 
-        result = parse_sweep_response(api_data, route)
+        result = parse_sweep_response(api_data, route, is_backfilled=is_backfilled)
         for event in result["events"]:
             if not self._sweep_event_in_scope(event):
                 continue
@@ -610,21 +709,36 @@ class LumaSpider(scrapy.Spider):
                 if field in event:
                     item[field] = event[field]
             item["source_url"] = source_url
+            if is_backfilled:
+                item["is_backfilled"] = True
             yield item
             yield from self._enqueue_swept_event_detail(event, source_url, depth)
-            yield from self._enqueue_event_relations(event, source_url, depth)
+            yield from self._enqueue_event_relations(event, source_url, depth, is_backfilled=is_backfilled)
 
         if result.get("has_more") and result.get("next_cursor"):
+            next_cursor = result["next_cursor"]
+            if target_id:
+                from lumacrawl.models import CrawlTarget
+                CrawlTarget.objects.filter(pk=target_id).update(cursor=next_cursor)
             next_meta = {k: v for k, v in meta.items() if not k.startswith("download_")}
             next_meta["sweep_page"] = int(meta.get("sweep_page", 1)) + 1
+            next_meta["pagination_cursor"] = next_cursor
+            next_meta["is_cursor_pagination"] = True
             yield scrapy.Request(
-                url=host_sweep_api_url(route, api_id, period, result["next_cursor"]),
+                url=host_sweep_api_url(route, api_id, period, next_cursor),
                 callback=self.parse,
                 errback=self.errback,
                 meta=next_meta,
                 dont_filter=True,
             )
         else:
+            if target_id:
+                from lumacrawl.models import CrawlTarget
+                CrawlTarget.objects.filter(pk=target_id).update(
+                    status=CrawlTarget.STATUS_DONE,
+                    cursor="",
+                    next_attempt_at=None,
+                )
             self._record_sweep_complete(route, meta.get("sweep_host_luma_id") or api_id, period)
 
     def _sweep_event_in_scope(self, event):
@@ -650,7 +764,16 @@ class LumaSpider(scrapy.Spider):
             requeue=True,
         )
 
-    def _enqueue_event_relations(self, event, source_url, depth):
+    def _enqueue_event_relations(self, event, source_url, depth, is_backfilled=False):
+        from lumacrawl.models import Host, CrawlTarget
+
+        if depth >= self.max_depth:
+            logger.info(
+                "incomplete: depth limit hit for target %s (depth=%d >= max_depth=%d); stopping snowball branch",
+                source_url, depth, self.max_depth,
+            )
+            return
+
         country = event.get("country", "")
         seen_hosts = set()
         for host_ref in event.get("hosts", []):
@@ -659,23 +782,51 @@ class LumaSpider(scrapy.Spider):
             if not host_luma_id or host_luma_id in seen_hosts:
                 continue
             seen_hosts.add(host_luma_id)
+
+            if Host.objects.filter(luma_id=host_luma_id, excluded=True).exists():
+                logger.info("Dropping relation enqueue for tombstoned host %s", host_luma_id)
+                continue
+
             url = host_url(slug) if slug else f"https://luma.com/user/{host_luma_id}"
             yield FrontierItem(
                 url=url, kind="host_profile", luma_id=host_luma_id,
-                country=country, priority=60, depth=depth,
+                country=country, priority=60, depth=depth + 1,
                 discovered_from_url=source_url,
             )
+            if is_backfilled:
+                host_obj = Host.objects.filter(luma_id=host_luma_id).first()
+                if not host_obj or not host_obj.past_events_complete:
+                    history_url = host_sweep_api_url("profile", host_luma_id, "past")
+                    yield FrontierItem(
+                        url=history_url, kind=CrawlTarget.KIND_PROFILE_HISTORY,
+                        luma_id=host_luma_id, country=country,
+                        priority=-10, depth=depth + 1,
+                        discovered_from_url=source_url,
+                    )
 
         calendar = event.get("calendar") or {}
         calendar_id = event.get("calendar_luma_id") or calendar.get("api_id")
         if calendar_id:
-            slug = calendar.get("slug")
-            url = calendar_url(slug) if slug else f"https://luma.com/calendar/{calendar_id}"
-            yield FrontierItem(
-                url=url, kind="host_calendar", luma_id=calendar_id,
-                country=country, priority=55, depth=depth,
-                discovered_from_url=source_url,
-            )
+            if Host.objects.filter(luma_id=calendar_id, excluded=True).exists():
+                logger.info("Dropping calendar relation enqueue for tombstoned host %s", calendar_id)
+            else:
+                slug = calendar.get("slug")
+                url = calendar_url(slug) if slug else f"https://luma.com/calendar/{calendar_id}"
+                yield FrontierItem(
+                    url=url, kind="host_calendar", luma_id=calendar_id,
+                    country=country, priority=55, depth=depth + 1,
+                    discovered_from_url=source_url,
+                )
+                if is_backfilled:
+                    cal_obj = Host.objects.filter(luma_id=calendar_id).first()
+                    if not cal_obj or not cal_obj.past_events_complete:
+                        cal_history_url = host_sweep_api_url("calendar", calendar_id, "past")
+                        yield FrontierItem(
+                            url=cal_history_url, kind=CrawlTarget.KIND_CALENDAR_HISTORY,
+                            luma_id=calendar_id, country=country,
+                            priority=-10, depth=depth + 1,
+                            discovered_from_url=source_url,
+                        )
 
     def _record_sweep_complete(self, route, host_luma_id, period):
         """Mark a route's past list complete and recompute the host flag."""
@@ -690,7 +841,7 @@ class LumaSpider(scrapy.Spider):
                 luma_id=host_luma_id,
                 defaults={"kind": Host.KIND_CALENDAR if route == "calendar" else Host.KIND_USER},
             )
-        field = "profile_swept_at" if route == "profile" else "calendar_swept_at"
+        field = "profile_swept_at" if route in ("profile", "user") else "calendar_swept_at"
         setattr(host, field, timezone.now())
         host.save(update_fields=[field])
         self._recompute_past_complete(host)
@@ -734,7 +885,7 @@ class LumaSpider(scrapy.Spider):
 
         host = Host.objects.filter(luma_id=host_luma_id).first()
         if host:
-            field = "profile_swept_at" if route == "profile" else "calendar_swept_at"
+            field = "profile_swept_at" if route in ("profile", "user") else "calendar_swept_at"
             setattr(host, field, None)
             host.past_events_complete = False
             host.save(update_fields=[field, "past_events_complete"])
