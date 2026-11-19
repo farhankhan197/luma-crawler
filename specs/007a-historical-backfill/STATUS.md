@@ -12,8 +12,8 @@
 | :--- | :--- | :--- | :--- |
 | **Task 1** | Schema migration: `cursor`, `cursor_resets`, `is_backfilled`, compound indexes | `13ac71f` | Verified forward/reverse/forward on scratch DB; 100% row count preservation |
 | **Task 2** | Profile parser whitelisting & minification (`raw_json = {}`) | `fd30536` | Verified in `tests/test_spec007a_profile_whitelist.py` (2 passed) |
-| **Task 3** | Snowball routing, tombstone matching by `luma_id`, pagination, cursor reset on 400 | *Pending commit* | Verified in `tests/test_spec007a_routing_snowball.py` (9 passed) |
-| **Task 4** | Purge host semantics, full non-tombstone field clearance, Event & EventSnapshot raw_json scrubbing | *Pending* | Scrubbing & non-tombstone verification tests |
+| **Task 3** | Snowball routing, tombstone matching by `luma_id`, pagination, cursor reset on 400 | `afbcd28` | Verified in `tests/test_spec007a_routing_snowball.py` (9 passed) |
+| **Task 4** | Purge host semantics, full non-tombstone field clearance, Event & EventSnapshot raw_json scrubbing | *Pending commit* | Verified in `tests/test_spec007a_purge_scrubbing.py` (3 passed) |
 | **Task 5** | Retention job exemption for backfilled events | *Pending* | Retention unit tests |
 | **Task 6** | Incomplete depth truncation reporting command | *Pending* | CLI tests |
 | **Task 7** | Stage 1 fixture test suite & full verification | *Pending* | `verify.sh` clean pass |
@@ -88,3 +88,20 @@ tests/test_spec007a_routing_snowball.py::test_rate_limiter_off_peak_definition P
 - Verified max 1 cursor reset on HTTP 400; second 400 marks target `STATUS_FAILED` with status code 400.
 - Verified repeated 400 circuit breaker trips after 3 consecutive errors and pauses run (`STATE_PAUSED`).
 - Verified off-peak (00:00 to 06:00 UTC) ceiling (0.5 RPS) and peak ceiling (0.2 RPS) under global 1.0 RPS override.
+
+---
+
+## 4. Task 4 Evidence: Purge Host Semantics, Tombstone Clearance & Raw JSON Scrubbing (`REQ-007A-09`, `AC-007A-07`)
+
+Executed `pytest tests/test_spec007a_purge_scrubbing.py -v`:
+```text
+tests/test_spec007a_purge_scrubbing.py::test_purge_host_tombstone_clears_all_non_tombstone_fields PASSED [ 33%]
+tests/test_spec007a_purge_scrubbing.py::test_purge_host_event_preservation_and_scrubbing PASSED [ 66%]
+tests/test_spec007a_purge_scrubbing.py::test_tombstone_blocks_snowball_recollection PASSED [100%]
+======================== 3 passed in 2.09s =========================
+```
+- Verified that `purge_host <slug>` leaves strictly `Host.luma_id`, `excluded = True`, and `opted_out = True`, and asserts that every single other field (`slug`, `name`, `bio`, `avatar_url`, `website`, `social_links`, `timezone`, `is_verified`, `joined_at`, `event_hosted_count`, `event_attended_count`, `event_together_count`, `raw_json`, `personal_calendar`, `cover_image_permission`, `profile_swept_at`, `calendar_swept_at`, `past_events_complete`, `yield_score`, timestamps) is empty, None, or False.
+- Verified that solo orphaned events are deleted (`evt-solo-orphan-1`).
+- Verified that calendar-attached events (`evt-calendar-attached-2`) and co-hosted events (`evt-cohosted-3`) are preserved.
+- Verified that `event.raw_json` and all `EventSnapshot.raw_json` copies are scrubbed: full-text substring search across `json.dumps(raw_json)` yielded 0 occurrences of the purged host's `luma_id`, `username`, and `name`.
+- Verified that `FrontierPipeline` and `HostPipeline` match tombstones by `luma_id` and block snowball re-collection.
