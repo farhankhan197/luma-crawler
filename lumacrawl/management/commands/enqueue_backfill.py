@@ -4,6 +4,7 @@ Seed historical backfill crawl targets for hosts whose history is incomplete (RE
 Dry run by default; ``--apply`` creates missing CrawlTarget records.
 """
 from django.core.management.base import BaseCommand
+
 from crawler.urls import host_sweep_api_url
 from lumacrawl.models import CrawlTarget, Host
 
@@ -53,7 +54,7 @@ class Command(BaseCommand):
         created_count = 0
         existing_count = 0
         for url, kind, luma_id in planned:
-            target, created = CrawlTarget.objects.get_or_create(
+            _target, created = CrawlTarget.objects.get_or_create(
                 url=url,
                 defaults={
                     "kind": kind,

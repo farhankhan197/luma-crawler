@@ -1,6 +1,7 @@
 """Tests for Spec 007A: Retention exemption for backfilled events (REQ-007A-08, AC-007A-06)."""
 
 from datetime import timedelta
+
 import pytest
 from django.core.management import call_command
 from django.utils import timezone

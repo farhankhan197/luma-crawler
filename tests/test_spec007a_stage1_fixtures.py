@@ -8,20 +8,19 @@ Verifies:
 - AC-007A-10: Dead-letter handling on cursor rejection (max 1 reset on 400).
 - AC-007A-12: Frontier query execution benchmark on 10,000 targets with compound indexes.
 """
-import json
 import time
 from pathlib import Path
+
 import pytest
 from django.utils import timezone
-from scrapy.http import TextResponse, Request
+from scrapy.http import Request, TextResponse
 from scrapy.spidermiddlewares.httperror import HttpError
 from twisted.python.failure import Failure
 
 from crawler.items import EventItem, FrontierItem
 from crawler.pipelines import EventPipeline, FrontierPipeline
 from crawler.spiders.luma import LumaSpider
-from lumacrawl.models import CrawlTarget, Host, Event, EventHost
-
+from lumacrawl.models import CrawlTarget, Event, Host
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures" / "live"
 
@@ -261,14 +260,14 @@ def test_stage1_failed_page_never_marks_history_complete():
 def test_stage1_snowball_discovery_and_tombstone_protection():
     """AC-007A-03 / AC-007A-07: Snowball routing enqueues new relations, deduplicates by URL, and blocks tombstones."""
     # Tombstone host
-    tombstoned = Host.objects.create(
+    Host.objects.create(
         luma_id="usr-tombstone-blocked",
         kind=Host.KIND_USER,
         excluded=True,
         opted_out=True,
     )
     # Valid new host
-    valid_host = Host.objects.create(
+    Host.objects.create(
         luma_id="usr-valid-snowball",
         kind=Host.KIND_USER,
         slug="valid-snowball",

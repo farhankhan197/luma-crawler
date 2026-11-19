@@ -1,8 +1,10 @@
 import json
 from io import StringIO
+
 import pytest
 from django.core.management import call_command
-from lumacrawl.models import CrawlTarget, Host, Event, EventHost
+
+from lumacrawl.models import CrawlTarget, Event, EventHost, Host
 
 
 @pytest.mark.django_db
@@ -27,7 +29,7 @@ def test_backfill_report_incomplete_depth_text_and_json():
         kind="user",
         past_events_complete=False,
     )
-    h_comp = Host.objects.create(
+    Host.objects.create(
         luma_id="usr_deep_complete",
         slug="finished-host",
         kind="user",

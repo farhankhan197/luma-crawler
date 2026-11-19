@@ -1,8 +1,9 @@
 """Tests for Spec 007A: Profile whitelisting, PII minimization, and raw_json clearance (REQ-007A-09, AC-007A-08)."""
 
 import pytest
+
 from crawler.items import HostItem
-from crawler.parsers.host import parse_host, parse_calendar
+from crawler.parsers.host import parse_host
 from crawler.pipelines import HostPipeline
 from lumacrawl.models import Host
 

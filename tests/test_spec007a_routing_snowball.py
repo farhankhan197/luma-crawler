@@ -1,27 +1,29 @@
 """Tests for Spec 007A: Routing, snowball discovery, pagination, anti-starvation, and cursor resets (REQ-007A-01..REQ-007A-06)."""
 
-import pytest
+from datetime import UTC
 from unittest.mock import MagicMock
+
+import pytest
 from django.core.management import call_command
 from django.utils import timezone
+from scrapy.exceptions import IgnoreRequest
 from scrapy.spidermiddlewares.httperror import HttpError
 from twisted.python.failure import Failure
 
-from crawler.items import FrontierItem, EventItem
+from crawler.items import FrontierItem
 from crawler.middlewares import BlockDetectorMiddleware
 from crawler.pipelines import FrontierPipeline
 from crawler.spiders.luma import LumaSpider
-from crawler.throttle import is_off_peak, get_backfill_rps_ceiling
-from crawler.urls import host_sweep_api_url
+from crawler.throttle import get_backfill_rps_ceiling, is_off_peak
 from lumacrawl.models import CrawlControl, CrawlRun, CrawlTarget, Host
 
 
 @pytest.mark.django_db
 def test_enqueue_backfill_command():
     """REQ-007A-01: enqueue_backfill seeds history targets for incomplete hosts."""
-    h1 = Host.objects.create(luma_id="usr-backfill-1", kind=Host.KIND_USER, slug="user1", past_events_complete=False)
-    h2 = Host.objects.create(luma_id="cal-backfill-2", kind=Host.KIND_CALENDAR, slug="cal2", past_events_complete=False)
-    h3 = Host.objects.create(luma_id="usr-complete-3", kind=Host.KIND_USER, slug="user3", past_events_complete=True)
+    Host.objects.create(luma_id="usr-backfill-1", kind=Host.KIND_USER, slug="user1", past_events_complete=False)
+    Host.objects.create(luma_id="cal-backfill-2", kind=Host.KIND_CALENDAR, slug="cal2", past_events_complete=False)
+    Host.objects.create(luma_id="usr-complete-3", kind=Host.KIND_USER, slug="user3", past_events_complete=True)
 
     # Dry run does not write to DB
     call_command("enqueue_backfill", limit=10)
@@ -39,7 +41,7 @@ def test_enqueue_backfill_command():
 @pytest.mark.django_db
 def test_frontier_pipeline_matches_tombstones_by_luma_id():
     """Implementation Note: FrontierPipeline drops target enqueueing for tombstoned hosts."""
-    tombstoned = Host.objects.create(
+    Host.objects.create(
         luma_id="usr-tombstone-999",
         kind=Host.KIND_USER,
         excluded=True,
@@ -231,11 +233,11 @@ def test_block_detector_middleware_trips_on_repeated_400(monkeypatch):
     mock_res_400.body = b'{"error": "Repeated 400"}'
 
     # Simulate 3 repeated 400s
-    for i in range(2):
-        with pytest.raises(Exception):
+    for _ in range(2):
+        with pytest.raises(IgnoreRequest):
             middleware.process_response(mock_req, mock_res_400, spider)
 
-    with pytest.raises(Exception):  # IgnoreRequest raised on 3rd block
+    with pytest.raises(IgnoreRequest):  # IgnoreRequest raised on 3rd block
         middleware.process_response(mock_req, mock_res_400, spider)
 
     control.refresh_from_db()
@@ -244,8 +246,8 @@ def test_block_detector_middleware_trips_on_repeated_400(monkeypatch):
 
 def test_rate_limiter_off_peak_definition():
     """REQ-007A-03: Off-peak rate ceiling is 0.5 RPS; peak is 0.2 RPS."""
-    from datetime import datetime as dt, timezone as dt_tz
-    utc_off_peak = dt(2026, 11, 19, 3, 0, 0, tzinfo=dt_tz.utc)
+    from datetime import datetime as dt
+    utc_off_peak = dt(2026, 11, 19, 3, 0, 0, tzinfo=UTC)
 
     assert is_off_peak(utc_off_peak) is True
     assert get_backfill_rps_ceiling(utc_off_peak) == 0.5

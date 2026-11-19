@@ -3,8 +3,10 @@
 Reporting command for historical backfill coverage and incomplete depth branches (REQ-007A-07, AC-007A-11).
 """
 import json
+
 from django.core.management.base import BaseCommand
 from django.db import models
+
 from lumacrawl.models import CrawlTarget, Host
 
 
