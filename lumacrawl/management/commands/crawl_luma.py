@@ -10,8 +10,8 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from lumacrawl.models import CrawlControl, CrawlRun, RunProfile
-from lumacrawl.run_control import finish_run, process_identity_token
+from lumacrawl.models import CrawlControl, CrawlRun, CrawlTarget, RunProfile
+from lumacrawl.run_control import _append_event, finish_run, process_identity_token, process_is_alive
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +35,7 @@ class Command(BaseCommand):
         parser.add_argument("--snowball-region", type=str, default="", help="Comma-separated region/city names for snowball relation following.")
         parser.add_argument("--request-budget", type=int, default=0, help="Hard cap on total requests to issue (0 = unlimited).")
         parser.add_argument("--delay", type=float, default=0.0, help="Download delay between requests in seconds.")
+        parser.add_argument("--pagination-limit", type=int, default=20, help="API pagination_limit per sweep request.")
 
     def handle(self, *args, **options):
         run = self._get_or_create_run(options)
@@ -88,6 +89,8 @@ class Command(BaseCommand):
         if options.get("delay"):
             command.extend(["-s", f"DOWNLOAD_DELAY={options['delay']}"])
             command.extend(["-s", f"AUTOTHROTTLE_START_DELAY={options['delay']}"])
+        if options.get("pagination_limit"):
+            command.extend(["-a", f"pagination_limit={options['pagination_limit']}"])
         environment = os.environ.copy()
         environment["SCRAPY_SETTINGS_MODULE"] = "crawler.settings"
 
@@ -121,11 +124,48 @@ class Command(BaseCommand):
             raise CommandError(failure)
 
     def _get_or_create_run(self, options):
-        if options["crawl_run_id"]:
+        if options.get("crawl_run_id"):
             try:
-                return CrawlRun.objects.get(pk=options["crawl_run_id"], active_slot=1)
+                run = CrawlRun.objects.get(pk=options["crawl_run_id"], active_slot=1)
+                # Ensure any orphaned in_progress targets from prior crashes are reset to pending
+                CrawlTarget.objects.filter(status=CrawlTarget.STATUS_IN_PROGRESS).update(
+                    status=CrawlTarget.STATUS_PENDING
+                )
+                return run
             except CrawlRun.DoesNotExist as exc:
                 raise CommandError("The requested crawl run is no longer active.") from exc
+
+        # Automatic crash recovery for stale active runs & orphaned in-progress targets
+        active_run = CrawlRun.objects.filter(active_slot=1).first()
+        if active_run:
+            if not process_is_alive(active_run.process_id, active_run.process_identity):
+                now = timezone.now()
+                with transaction.atomic():
+                    active_run.status = CrawlRun.STATUS_STOPPED
+                    active_run.active_slot = None
+                    active_run.finished_at = now
+                    _append_event(active_run, "Run recovered automatically on restart after abnormal process exit.")
+                    active_run.save(update_fields=["status", "active_slot", "finished_at", "events", "heartbeat_at"])
+                    recovered = CrawlTarget.objects.filter(status=CrawlTarget.STATUS_IN_PROGRESS).update(
+                        status=CrawlTarget.STATUS_PENDING
+                    )
+                self.stdout.write(
+                    self.style.WARNING(
+                        f"Recovered stale crawl run #{active_run.pk} (PID {active_run.process_id} was dead) "
+                        f"and reset {recovered} in-progress targets to pending."
+                    )
+                )
+            else:
+                raise CommandError(f"A crawl is already active (run #{active_run.pk}, PID {active_run.process_id}).")
+
+        # In any restart where no live process holds active_slot, reset orphaned in-progress targets
+        orphaned = CrawlTarget.objects.filter(status=CrawlTarget.STATUS_IN_PROGRESS).update(
+            status=CrawlTarget.STATUS_PENDING
+        )
+        if orphaned:
+            self.stdout.write(
+                self.style.WARNING(f"Reset {orphaned} orphaned in-progress targets to pending.")
+            )
 
         try:
             with transaction.atomic():

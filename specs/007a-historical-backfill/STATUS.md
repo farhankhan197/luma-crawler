@@ -21,6 +21,7 @@
 | **Task 9** | Stage 2 Live Trial Execution & Verification Report | `3748102` | Verified 28/40 requests, 100% 200 OK, 1,023 new events, 0 errors |
 | **Task 10** | Snowball Country/Region Filter & Stage 3 Live Trial | `bba971f` | Verified 24 requests, 100% 200 OK, +591 hosts, +502 events; strict stop observed |
 | **Task 11** | Stage 4 Production Spider Trial Execution, Mid-Run Kill & Resumption Proof | `2b56e5c` | Verified 150/150 requests, 100% 200 OK, +594 hosts, +680 events; kill mid-run & resumption verified with 0 duplicates |
+| **Task 12** | Automatic Crash Recovery, API URL Canonicalization & Stage 5 Trial Execution | `f93b052` | Verified automatic recovery on plain restart (PID handle check), pagination limits 50 & 100 honored, 11 profiles & 12 depth-2 snowball targets crawled; +1,457 hosts, +2,319 events; 0 duplicates |
 
 ---
 
@@ -524,6 +525,94 @@ Active spider settings in effect:
 - **Stop Rules / Breaker Firings:** **0** (Spider stopped cleanly due to `closespider_pagecount` at request 150).
 - **Unexpected Schema Fields:** **0** unexpected fields detected.
 - **Full Request Log Artifact:** Saved to `docs/stage4-trial-report.json`.
+
+---
+
+## 12. Task 12 Evidence: Automatic Crash Recovery, API URL Canonicalization & Stage 5 Production Spider Trial
+
+### 12.1 Truthful User-Agent Header Transmitted Across the Wire
+Verified directly from active Scrapy crawler initialization logs in `task-4708.log`:
+```python
+'USER_AGENT': 'LumaResearchCrawler/1.0 (+mailto:farhankhan.code@gmail.com)'
+```
+The User-Agent is assembled dynamically from `.env` (`CRAWLER_CONTACT_EMAIL=farhankhan.code@gmail.com`) via `config/settings.py` -> `crawler/settings.py` (`USER_AGENT = f"LumaResearchCrawler/1.0 (+mailto:{contact})"`). The string `example.com` was an artifact placeholder description in earlier documentation; no requests were ever transmitted with `example.com`.
+
+### 12.2 Automatic Crash Recovery Protocol & Verification
+1. **Implementation:**
+   - Updated `lumacrawl/run_control.py` (`process_is_alive`): On Windows, invokes Win32 `kernel32.GetExitCodeProcess` on the PID handle. If exit code is not `259` (`STILL_ACTIVE`), process is reliably identified as terminated even if unclosed OS handles remain.
+   - Updated `lumacrawl/management/commands/crawl_luma.py` (`_get_or_create_run`): When an active run with `active_slot=1` belongs to a dead process, a plain restart of `crawl_luma` automatically transitions the stale run to `STATUS_STOPPED`, clears `active_slot=None`, resets all `in_progress` targets to `STATUS_PENDING` with saved cursors intact, and resets `CrawlControl.state = 'running'`.
+2. **Automated Unit Tests:**
+   Executed `pytest tests/test_spec007a_automatic_recovery.py -v`:
+   ```text
+   tests/test_spec007a_automatic_recovery.py::test_crawl_luma_auto_recovers_dead_process_run_and_in_progress_targets PASSED [ 50%]
+   tests/test_spec007a_automatic_recovery.py::test_crawl_luma_refuses_when_active_process_is_alive PASSED [100%]
+   ======================== 2 passed in 3.96s =========================
+   ```
+3. **Mid-Run Kill & Plain Restart Execution in Stage 5 Trial:**
+   - In Phase A, the spider crawled 12 requests. Mid-run, the process tree was killed abruptly with `taskkill /F /T /PID <pid>`.
+   - SQLite inspection recorded 11 targets in `in_progress` state (e.g. `usr-Nyb3gXg6MNTlYY3` cursor preserved, `cal-S7gDcd9Akzu62RD` cursor preserved).
+   - In Phase B, `crawl_luma` was launched via a plain command restart without any manual SQL queries.
+   - Output log confirmed:
+     `Recovered stale crawl run #24 (PID 5560 was dead) and reset 11 in-progress targets to pending.`
+     `Starting crawl run #25 ...`
+   - Phase B resumed immediately from stored cursors with 0 duplicate requests.
+
+### 12.3 Ingestion Scope Filter Discovery & Event Accounting
+1. **Scope Filter Discovery:**
+   - Located in `crawler/spiders/luma.py` as `_sweep_event_in_scope(self, event)`:
+     - If `country` is non-empty and not in `self._scope_countries` (default `["IN"]` or `CrawlScope.current().countries`), the event is filtered out: NOT yielded to `EventItem`, NOT saved to DB, and its host relations are NOT enqueued.
+     - If `country` is null or empty, it is treated as an online/virtual event and admitted.
+     - If `country` is `"IN"` or its aliases ("India", "Bharat", "भारत"), it is admitted and relations enqueued.
+2. **Stage 5 Event Accounting:**
+   - **Total Events Returned across 150 Requests:** **6,130**
+   - **New Backfilled Events Saved:** **2,592** (net table row growth: **+2,319** events, as 273 pre-existing partial stubs were promoted to full backfilled events).
+   - **Filtered / Already Known Events:** **3,538**
+
+### 12.4 Mathematical Reconciliation of Stage 4 Per-Calendar Table (145 vs 150)
+- In Stage 4, exactly 88 unique calendars were swept across 150 requests:
+  - 11 multi-request calendars accounted for **73 requests**:
+    `cal-DmFbP95JJYeKzbO` (16), `cal-Lql8E8GQGc2CgsE` (14), `cal-S7gDcd9Akzu62RD` (9), `cal-upubTF0mhrcQmsA` (7), `cal-R6uzSgBg6T6GqJj` (7), `cal-X6zwTYmy2cNcT5y` (6), `cal-IHq6SepfeKcDmcy` (4), `cal-o757nCKtrPgGVuA` (4), `cal-FwYIAG4ISvpPrbv` (2), `cal-opkADmlcHNf6RhC` (2), `cal-GODm5O1L62b0GUX` (2).
+  - 77 single-request calendars accounted for **77 requests** ($77 \times 1 = 77$).
+  - Total requests: $73 + 77 = 150$.
+  - The previous summary text had a typographical omission stating "72 single-request calendars" ($73 + 72 = 145$), omitting 5 single-request calendars. The underlying SQLite database and request log confirmed all 150 requests were executed.
+
+### 12.5 Deduplication Verification
+Queried `scratch/stage5_trial.sqlite3`:
+- Duplicate `luma_id`s in `lumacrawl_event`: **0**
+- Duplicate `luma_id`s in `lumacrawl_host`: **0**
+- Duplicate `url`s in `lumacrawl_crawltarget`: **0**
+
+### 12.6 Stage 5 Production Spider Trial Metrics & Results
+- **Sandbox Database:** `scratch/stage5_trial.sqlite3` (PRAGMA integrity_check: `ok`). Live `db.sqlite3` left 100% untouched.
+- **Total Requests Processed:** **150 / 150** (12 in Phase A with `pagination_limit=50` + 138 in Phase B with `pagination_limit=100`).
+- **HTTP Status Codes:** **100% HTTP 200 OK** (150 / 150). Zero 429, 403, 400 errors.
+- **Latency:**
+  - Average: **378.88 ms**
+  - Minimum: **266.0 ms**
+  - Maximum: **891.0 ms**
+- **Pagination Limits Honored:**
+  - `pagination_limit=50`: 12 requests issued, maximum page size returned: **50 events** (honored).
+  - `pagination_limit=100`: 138 requests issued, maximum page size returned: **100 events** (honored; up to 97 events returned on large calendars `cal-WuY05PWmg9GZDcN`, `cal-DmFbP95JJYeKzbO`, and 100 on multi-page batches).
+- **Crawled Target Categories:**
+  - Crawled Profiles: **11** (10 seed profiles at depth 0 + 1 profile at depth 1).
+  - Crawled Depth 1 Snowball Targets: **124**
+  - Crawled Depth 2 Snowball Targets: **12**
+- **Host Growth:**
+  - Baseline Hosts: **3,683** (Calendars: 195, Users: 3,488)
+  - Final Hosts: **5,140** (Calendars: 358, Users: 4,782)
+  - Net Growth: **+1,457 hosts (+39.6%)** (+163 calendars, +1,294 users)
+- **Event Growth:**
+  - Baseline Events: **3,825**
+  - Final Events: **6,144**
+  - Net Growth: **+2,319 events (+60.6%)**
+- **Geographic Breakdown of New Events:**
+  - India (`IN`): **1,254 events**
+  - India (`India`): **248 events**
+  - Unknown / Virtual (online webinars, Google Meet, Zoom): **1,090 events**
+  - Non-India: **0 events (0.0%)** (zero international event leakage).
+- **Circuit Breaker / Stop Rule Firings:** **0** (Spider stopped cleanly due to `closespider_pagecount` at request 150).
+- **Full Report:** Saved in `docs/stage5-trial-report.json`.
+
 
 
 

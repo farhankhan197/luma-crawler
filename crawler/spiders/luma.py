@@ -79,6 +79,7 @@ class LumaSpider(scrapy.Spider):
         self.snowball_countries = [c.strip().upper() for c in snowball_c.split(",") if c.strip()]
         snowball_r = str(snowball_region or kwargs.get("snowball_regions", ""))
         self.snowball_regions = [r.strip().lower() for r in snowball_r.split(",") if r.strip()]
+        self.pagination_limit = int(kwargs.get("pagination_limit", 20))
         self._pages_fetched = 0
         self._requests_issued = 0
         self._new_events = 0
@@ -335,7 +336,7 @@ class LumaSpider(scrapy.Spider):
                 route = "calendar" if target.kind == CrawlTarget.KIND_CALENDAR_HISTORY else "profile"
                 api_id = target.luma_id or ""
                 period = "past"
-                req_url = host_sweep_api_url(route, api_id, period, cursor=target.cursor or None)
+                req_url = host_sweep_api_url(route, api_id, period, cursor=target.cursor or None, limit=self.pagination_limit)
                 yield scrapy.Request(
                     url=req_url,
                     callback=self.parse,
@@ -495,7 +496,7 @@ class LumaSpider(scrapy.Spider):
                         route = request.meta.get("sweep_route")
                         api_id = request.meta.get("sweep_api_id")
                         period = request.meta.get("sweep_period", "past")
-                        restart_url = host_sweep_api_url(route, api_id, period, cursor=None)
+                        restart_url = host_sweep_api_url(route, api_id, period, cursor=None, limit=self.pagination_limit)
                         retry_meta = {k: v for k, v in request.meta.items() if not k.startswith("download_")}
                         retry_meta["cursor_resets"] = 1
                         retry_meta["pagination_cursor"] = ""
@@ -719,7 +720,7 @@ class LumaSpider(scrapy.Spider):
                 "is_backfilled": (period == "past"),
             }
             yield scrapy.Request(
-                url=host_sweep_api_url(route, api_id, period),
+                url=host_sweep_api_url(route, api_id, period, limit=self.pagination_limit),
                 callback=self.parse,
                 errback=self.errback,
                 meta=meta,
@@ -793,7 +794,7 @@ class LumaSpider(scrapy.Spider):
             next_meta["is_cursor_pagination"] = True
             self._requests_issued += 1
             yield scrapy.Request(
-                url=host_sweep_api_url(route, api_id, period, next_cursor),
+                url=host_sweep_api_url(route, api_id, period, next_cursor, limit=self.pagination_limit),
                 callback=self.parse,
                 errback=self.errback,
                 meta=next_meta,
@@ -900,7 +901,7 @@ class LumaSpider(scrapy.Spider):
             if is_backfilled:
                 host_obj = Host.objects.filter(luma_id=host_luma_id).first()
                 if not host_obj or not host_obj.past_events_complete:
-                    history_url = host_sweep_api_url("profile", host_luma_id, "past")
+                    history_url = host_sweep_api_url("profile", host_luma_id, "past", limit=self.pagination_limit)
                     yield FrontierItem(
                         url=history_url, kind=CrawlTarget.KIND_PROFILE_HISTORY,
                         luma_id=host_luma_id, country=country,
@@ -924,7 +925,7 @@ class LumaSpider(scrapy.Spider):
                 if is_backfilled:
                     cal_obj = Host.objects.filter(luma_id=calendar_id).first()
                     if not cal_obj or not cal_obj.past_events_complete:
-                        cal_history_url = host_sweep_api_url("calendar", calendar_id, "past")
+                        cal_history_url = host_sweep_api_url("calendar", calendar_id, "past", limit=self.pagination_limit)
                         yield FrontierItem(
                             url=cal_history_url, kind=CrawlTarget.KIND_CALENDAR_HISTORY,
                             luma_id=calendar_id, country=country,

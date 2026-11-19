@@ -90,6 +90,36 @@ def process_identity_token(pid: int | None) -> str:
 def process_is_alive(pid: int | None, expected_identity: str = "") -> bool:
     if not pid:
         return False
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+        kernel32.GetExitCodeProcess.restype = wintypes.BOOL
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.CloseHandle.restype = wintypes.BOOL
+
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+        if not handle:
+            return False
+        try:
+            exit_code = wintypes.DWORD()
+            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+                return False
+            # 259 is STILL_ACTIVE
+            if exit_code.value != 259:
+                return False
+        finally:
+            kernel32.CloseHandle(handle)
+        if expected_identity:
+            current_identity = process_identity_token(pid)
+            return current_identity == expected_identity
+        return True
+
     try:
         os.kill(pid, 0)
         alive = True
@@ -103,7 +133,7 @@ def process_is_alive(pid: int | None, expected_identity: str = "") -> bool:
         return False
     if expected_identity:
         current_identity = process_identity_token(pid)
-        return current_identity == expected_identity if current_identity else True
+        return current_identity == expected_identity
     return True
 
 

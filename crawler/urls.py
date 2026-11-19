@@ -45,6 +45,10 @@ def canonicalise(url: str) -> str:
     else:
         host = _LU_MA_RE.sub("luma.com", host)
     path = parsed.path.rstrip("/")
+    if host == "api.luma.com":
+        from urllib.parse import parse_qsl, urlencode
+        query_params = sorted(parse_qsl(parsed.query))
+        return urlunparse((scheme, host, path, "", urlencode(query_params), ""))
     return urlunparse((scheme, host, path, "", "", ""))
 
 def is_luma_url(url: str) -> bool:
