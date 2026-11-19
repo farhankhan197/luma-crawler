@@ -291,9 +291,9 @@ System check identified no issues (0 silenced).
 ```
 
 ### Dependency Audit & Verified CVEs
-- Upgraded `requirements.txt`: `gunicorn>=23.0` (installed 23.0.0) and `requests>=2.32.4` (installed 2.34.2).
-- Core stack (Django 6.1.3, cryptography 50.0.2, psycopg2 2.9.13, gunicorn 23.0, requests 2.34.2, twisted 26.10.0, scrapy 2.19.0): **0 vulnerabilities**.
-- **Pillow 12.1.1 (22 CVE IDs):** Verified against PyPA / OSV / GitHub GHSA advisories (`CVE-2026-112390`, `CVE-2026-112391`, `CVE-2026-112393`, `CVE-2026-112395`, `CVE-2026-112399`, `CVE-2026-112400`, `CVE-2026-112401`, `CVE-2026-112404`, `CVE-2026-112406`, `CVE-2026-112891`–`CVE-2026-112900`, `CVE-2026-128066`, `CVE-2026-128067`, `CVE-2026-96638`, `CVE-2026-96640`, `CVE-2026-96778`, fix version: 13.0.0).
+- Upgraded `requirements.txt`: `gunicorn>=23.0` (installed 23.0.0), `requests>=2.32.4` (installed 2.34.2), and `Pillow>=13.0.0` (installed 13.0.0).
+- Core stack (Django 6.1.3, cryptography 50.0.2, psycopg2 2.9.13, gunicorn 23.0, requests 2.34.2, twisted 26.10.0, scrapy 2.19.0, Pillow 13.0.0): **0 vulnerabilities**.
+- **Pillow Upgrade:** Upgraded from `12.1.1` to `13.0.0`. The 22 legacy format decoder CVEs (`CVE-2026-112390`–`CVE-2026-112406`, `CVE-2026-112891`–`CVE-2026-112900`, `CVE-2026-128066`, `CVE-2026-128067`, `CVE-2026-96638`, `CVE-2026-96640`, `CVE-2026-96778`) are completely resolved. Fresh unfiltered `pip-audit --aliases on` saved in `docs/pip-audit-raw.txt` confirms Pillow now has 0 vulnerabilities.
 
 ### Format Path Proof (No Other Format Path Exists)
 1. In production (`lumacrawl/rendering.py`), image rendering is strictly executed by Playwright Chromium screenshots (`page_obj.screenshot(path=..., type="jpeg", quality=92)`). Pillow is never called in production.

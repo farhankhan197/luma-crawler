@@ -20,7 +20,7 @@ openpyxl>=3.1,<4
 
 # Rendering (Spec 005 image renderer)
 playwright>=1.40
-Pillow>=10.0
+Pillow>=13.0.0
 
 # Testing
 pytest>=8.0

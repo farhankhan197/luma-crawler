@@ -88,7 +88,9 @@ An automated vulnerability audit was performed using `pip-audit 2.10.1`. Full ra
 - **`twisted 26.10.0`**: Clean (0 vulnerabilities).
 - **`scrapy 2.19.0`**: Clean (0 vulnerabilities).
 
-### Raw `pip-audit` Output with CVE IDs for `pillow` (12.1.1)
+### Raw `pip-audit` Output with CVE IDs for `pillow` (Resolved by Upgrade to 13.0.0)
+
+Pillow was upgraded to `13.0.0` in the environment and `requirements.txt` (`Pillow>=13.0.0`). The unfiltered audit output in `docs/pip-audit-raw.txt` now reports **0 vulnerabilities for Pillow**. For historical record, the 22 CVEs previously affecting `pillow 12.1.1` and their upstream advisory sources were:
 
 ```text
 Name                 Version   ID                  Fix Versions   Advisory Source
@@ -147,7 +149,7 @@ factory_boy==3.3.3
 gunicorn==23.0.0
 lxml==6.1.0
 openpyxl==3.1.5
-pillow==12.1.1
+pillow==13.0.0
 playwright==1.60.0
 psycopg2-binary==2.9.13
 PyOTP==2.12.0

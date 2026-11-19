@@ -64,15 +64,17 @@ All decisions, open items, and deviations recorded per the owner's review instru
 
 ---
 
-## 7. Dependency Hardening & Pillow Format Path Proof
+## 7. Dependency Hardening & Pillow Upgrade to 13.0.0
 - **Requirement:** `REQ-007-10`, `AC-007-07` (Dependency audit and security review).
-- **Upgrades:** Upgraded `gunicorn>=23.0` and `requests>=2.32.4` in `requirements.txt`.
-- **Audit Findings:** Raw `pip-audit` scan saved in `docs/pip-audit-raw.txt` revealed 22 CVE IDs affecting `pillow 12.1.1` (legacy image parser formats in OSV / PyPA advisory database).
+- **Upgrades:**
+  - Upgraded `gunicorn>=23.0` and `requests>=2.32.4` in `requirements.txt`.
+  - Upgraded `Pillow>=13.0.0` (installed `13.0.0`), resolving all 22 legacy image decoder CVEs.
+- **Audit Findings:** Raw `pip-audit` scan with CVE alias IDs saved in `docs/pip-audit-raw.txt`. `pillow` now has **0 vulnerabilities** reported.
 - **Format Path Proof (No Other Format Path Exists):**
   1. In production (`lumacrawl/rendering.py`), image rendering is performed strictly by Playwright headless Chromium screenshots (`page_obj.screenshot(path=..., type="jpeg", quality=92)`). Pillow is never invoked in the production pipeline.
   2. The application never accepts, uploads, or decodes user-supplied or untrusted image files.
   3. The sole occurrence of Pillow in the codebase is a single test assertion in `tests/test_spec005_rendering.py` (`with Image.open(output) as image:`) verifying dimensions of a locally rendered Chromium JPEG.
-  4. The 22 CVEs affect legacy formats (PCX, TIFF, EPS, etc.) which are never parsed or loaded anywhere in the application.
+  4. The legacy decoders (PCX, TIFF, EPS, etc.) are never loaded anywhere in the application.
 
 ---
 
