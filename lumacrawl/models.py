@@ -89,6 +89,9 @@ class Host(models.Model):
         verbose_name = "Host"
         verbose_name_plural = "Hosts"
         ordering = ["-yield_score", "-last_crawled_at"]
+        indexes = [
+            models.Index(fields=["kind", "past_events_complete"], name="idx_host_kind_complete"),
+        ]
 
     def __str__(self):
         return f"{self.name or self.slug} ({self.luma_id})"
@@ -245,6 +248,7 @@ class Event(models.Model):
     raw_json = models.JSONField(default=dict)
     content_hash = models.CharField(max_length=64, blank=True)
     is_removed = models.BooleanField(default=False)
+    is_backfilled = models.BooleanField(default=False, db_index=True)
 
     # Crawl metadata
     first_seen_at = models.DateTimeField(null=True, blank=True)
@@ -258,6 +262,7 @@ class Event(models.Model):
             models.Index(fields=["start_at"]),
             models.Index(fields=["city"]),
             models.Index(fields=["calendar"]),
+            models.Index(fields=["is_backfilled", "start_at"], name="idx_event_backfill_start"),
         ]
 
     def __str__(self):
@@ -358,6 +363,8 @@ class CrawlTarget(models.Model):
     KIND_EVENT = "event"
     KIND_HOST_PROFILE = "host_profile"
     KIND_HOST_CALENDAR = "host_calendar"
+    KIND_CALENDAR_HISTORY = "calendar_history"
+    KIND_PROFILE_HISTORY = "profile_history"
     KIND_CHOICES = [
         (KIND_SEED, "Seed"),
         (KIND_CITY, "City"),
@@ -366,6 +373,8 @@ class CrawlTarget(models.Model):
         (KIND_EVENT, "Event"),
         (KIND_HOST_PROFILE, "Host profile"),
         (KIND_HOST_CALENDAR, "Host calendar"),
+        (KIND_CALENDAR_HISTORY, "Calendar history"),
+        (KIND_PROFILE_HISTORY, "Profile history"),
     ]
 
     SOURCE_SEED = "seed"
@@ -405,6 +414,9 @@ class CrawlTarget(models.Model):
     )
     manual_submission_id = models.PositiveBigIntegerField(null=True, blank=True, db_index=True)
 
+    cursor = models.CharField(max_length=500, blank=True)
+    cursor_resets = models.IntegerField(default=0)
+
     attempts = models.IntegerField(default=0)
     last_status_code = models.IntegerField(null=True, blank=True)
     next_attempt_at = models.DateTimeField(null=True, blank=True, db_index=True)
@@ -418,6 +430,7 @@ class CrawlTarget(models.Model):
         indexes = [
             models.Index(fields=["status", "next_attempt_at"]),
             models.Index(fields=["status", "priority", "depth"]),
+            models.Index(fields=["status", "kind", "priority", "next_attempt_at"], name="idx_target_sched_prio"),
         ]
 
     def __str__(self):

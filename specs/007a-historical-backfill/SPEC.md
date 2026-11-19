@@ -163,6 +163,10 @@ Each target stores a pagination cursor (`cursor = models.CharField(max_length=50
   - The batch-share rule (20% backfill share / 80% live share) governs *frontier claim ordering* when pulling targets into memory.
   - When issuing network requests, every request must acquire a slot from the global rate limiter. If live requests are actively issuing at 1.0 RPS, backfill requests **cannot execute** and must wait.
   - Backfill is further subject to an off-peak ceiling of $\le 0.5\text{ RPS}$, meaning backfill can never consume more than 50% of system throughput even when no live crawl targets exist.
+- **Definition of "Off-Peak":**
+  - Off-peak hours are defined as 00:00:00 to 06:00:00 UTC (05:30 to 11:30 IST) daily, or whenever the pending live crawl queue has 0 unattempted targets.
+  - During off-peak hours, backfill may consume up to `backfill_rps_ceiling = 0.5 RPS` (50% of the global 1.0 RPS limiter).
+  - During peak hours (06:00:00 to 23:59:59 UTC), backfill is restricted to at most `0.2 RPS` (20% batch share), and live crawl targets always take strict precedence at the network level.
 - **Heartbeat Isolation:**
   - The crawler spider process updates **strictly** `CrawlRun.heartbeat_at` on every batch iteration.
   - The spider **never** updates `CrawlControl.scheduler_heartbeat_at`.
@@ -198,12 +202,12 @@ All completion tracking uses the single canonical set of fields on `Host`:
 - **Failed Pages Never Mark History Complete:**
   - If any pagination request fails (network error, timeout, HTTP 4xx, HTTP 5xx), the target stays `status="failed"` or `status="pending"` with `next_attempt_at` backed off.
   - `Host.past_events_complete` must **never** be set to `True` on an errored run.
-- **Limited Cursor Resets (Max 1 Per Target):**
+- **Limited Cursor Resets (Max 1 Per Target via Dedicated Field):**
   - If Luma rejects a saved cursor with HTTP 400 (Bad Request / expired cursor):
     1. Spider catches cursor rejection.
-    2. Allows a maximum of **1 cursor reset** per target (tracked via `CrawlTarget.attempts` or `cursor_resets`).
-    3. On first 400: logs warning `Invalid or expired pagination cursor for <url>; resetting cursor to restart from beginning`, resets `CrawlTarget.cursor = ""`, and re-queues from page 1 once.
-    4. On second 400: target is marked `status = STATUS_FAILED` with `last_status_code = 400` and is **not** reset again.
+    2. Allows a maximum of **1 cursor reset** per target (tracked via dedicated `CrawlTarget.cursor_resets` integer field).
+    3. On first 400 (when `target.cursor_resets == 0`): logs warning `Invalid or expired pagination cursor for <url>; resetting cursor to restart from beginning`, increments `CrawlTarget.cursor_resets = 1`, resets `CrawlTarget.cursor = ""`, and re-queues from page 1 once.
+    4. On second 400 (when `target.cursor_resets >= 1`): target is marked `status = STATUS_FAILED` with `last_status_code = 400` and is **not** reset again.
 - **Repeated 400s Count Toward Circuit Breaker:**
   - HTTP 400 responses on cursor pagination count toward the consecutive error threshold in `BlockDetectorMiddleware` (along with 429 and 403).
   - If 3 consecutive HTTP 400, 403, or 429 errors occur across targets, the spider immediately pauses the run (`CrawlControl.STATE_PAUSED`), logs the alert, and fires `KIND_RUN_PAUSED`.
@@ -239,15 +243,19 @@ All completion tracking uses the single canonical set of fields on `Host`:
    - **Tombstone Semantics:** `purge_host <slug>` **retains strictly `Host.luma_id` and clears everything else**:
      - `Host.luma_id` is kept as a tombstone.
      - `Host.excluded = True` and `Host.opted_out = True` are set.
-     - All other fields are cleared: `slug = ""`, `name = ""`, `bio = ""`, `avatar_url = ""`, `website = ""`, `social_links = {}`, `timezone = ""`, `is_verified = None`, `joined_at = None`, `event_hosted_count = None`, `event_attended_count = None`, `event_together_count = None`, `raw_json = {}`, `personal_calendar = None`, `calendar_swept_at = None`, `profile_swept_at = None`, `past_events_complete = False`, `cover_image_permission = "none"`, and `opt_out_reason = f"Purged by purge_host at {now}"`.
-     - In `HostPipeline` and `FrontierPipeline`, if an incoming event references a tombstoned `luma_id`, profile fields are never re-populated and no new `CrawlTarget` is ever enqueued.
+     - All other non-tombstone fields are cleared: `slug = ""`, `name = ""`, `bio = ""`, `avatar_url = ""`, `website = ""`, `social_links = {}`, `timezone = ""`, `is_verified = None`, `joined_at = None`, `event_hosted_count = None`, `event_attended_count = None`, `event_together_count = None`, `raw_json = {}`, `personal_calendar = None`, `calendar_swept_at = None`, `profile_swept_at = None`, `past_events_complete = False`, `cover_image_permission = "none"`, and `opt_out_reason = f"Purged by purge_host at {now}"`.
+     - In `HostPipeline` and `FrontierPipeline`, pipelines strictly match tombstones by `luma_id` (`Host.objects.filter(luma_id=..., excluded=True).exists()`). If an incoming event references a tombstoned `luma_id`, profile fields are never re-populated and no new `CrawlTarget` is ever enqueued.
    - **Link Deletion:** Deletes `EventHost` links for that host (`EventHost.objects.filter(host=host).delete()`).
    - **Calendar-Attached & Co-Hosted Event Preservation:**
      - Events attached to a calendar (`event.calendar is not None` or `event.event_hosts.filter(host__kind='calendar').exists()`) are **KEPT**. They remain alive under their calendar community.
      - Co-hosted events with other remaining organizers are **KEPT**.
      - An event is deleted **ONLY IF** it was attached exclusively to that purged personal user and has NO calendar attached and NO other co-hosts attached (`event.calendar is None and event.event_hosts.count() == 0`).
-   - **Event `raw_json` Scrubbing:** For every preserved event previously linked to the purged host, the host’s `luma_id`, username, and name are completely scrubbed from `event.raw_json['hosts']` and `event.raw_json['user_api_id']`.
-   - **Scrubbing Verification Test:** A dedicated test (`tests/test_spec007a_purge_scrubbing.py`) must inspect every preserved event's stored JSON payload (`json.dumps(event.raw_json)`) and assert that the purged host's `luma_id`, username, and name are completely absent (0 occurrences in the full JSON string).
+   - **Event & EventSnapshot `raw_json` Scrubbing:** For every preserved event previously linked to the purged host:
+     - The host’s `luma_id`, username, and name are completely scrubbed from `event.raw_json['hosts']` and `event.raw_json['user_api_id']`.
+     - The host's `luma_id`, username, and name are also scrubbed from all associated `EventSnapshot.raw_json` copies (`EventSnapshot.objects.filter(event=event)`).
+   - **Scrubbing & Non-Tombstone Field Verification Tests:**
+     - A dedicated test asserts that every single non-tombstone field on `Host` is empty/null/false after purging.
+     - A dedicated test inspects every preserved event and snapshot JSON payload (`json.dumps(event.raw_json)` and `json.dumps(snapshot.raw_json)`) and asserts that the purged host's `luma_id`, username, and name are completely absent (0 occurrences across all JSON strings).
    - All related `CrawlTarget` entries (`profile_history`, host URL) are marked `STATUS_BLOCKED`.
 
 ### REQ-007A-10: Schema Drift Handling for Older Events
@@ -290,7 +298,7 @@ All schema updates (`CrawlTarget`, `Host`, `Event` fields and indexes) must foll
 - **`AC-007A-04`**: Given an active live crawl and an active backfill crawl, live crawl targets (`priority >= 0`) take precedence over backfill targets (`priority = -10`) while backfill receives a guaranteed minimum 20% batch share; the global 1.0 RPS limit overrides batch claims at the network level; the spider updates `CrawlRun.heartbeat_at` only, and the scheduler heartbeat advances independently without false alerts.
 - **`AC-007A-05`**: Given a backfill run reaching 3 consecutive HTTP 429, 403, or repeated 400 responses, the spider pauses via `CrawlControl.STATE_PAUSED`, records the reason, and dispatches a critical alert without proxy cycling.
 - **`AC-007A-06`**: Given backfilled events older than the retention cutoff (e.g. 180 days), running `trim_past_event_json()` preserves `raw_json` on rows where `is_backfilled=True` while trimming regular past events.
-- **`AC-007A-07`**: Given `purge_host <slug>`, the host profile is tombstoned (keeps strictly `luma_id`, clears all other fields, sets `excluded=True`), their `EventHost` links are removed, their events are deleted **only** if no calendar and no other co-host remains attached, the host's `luma_id`, username, and name are completely scrubbed from remaining events' `raw_json` (verified by a test asserting 0 occurrences of the purged host's ID, username, and name across stored `raw_json`), and snowball crawling never re-adds the tombstoned host.
+- **`AC-007A-07`**: Given `purge_host <slug>`, the host profile is tombstoned (keeps strictly `luma_id`, clears all other fields, sets `excluded=True`), their `EventHost` links are removed, their events are deleted **only** if no calendar and no other co-host remains attached, the host's `luma_id`, username, and name are completely scrubbed from remaining events' `raw_json`, and snowball crawling never re-adds the tombstoned host.
 - **`AC-007A-08`**: Given a user profile response, the parser extracts strictly whitelisted fields (`name`, `slug`, `bio_short`, `avatar_url`, `website`, `instagram_handle`, `is_verified`, `timezone`), drops `twitter_handle`, `linkedin_handle`, `youtube_handle`, `tiktok_handle`, `joined_at`, `event_attended_count`, and sets `raw_json = {}`.
 - **`AC-007A-09`**: Given a pagination failure (HTTP error or timeout), the target is not marked done and `Host.past_events_complete` is **never** set to `True`.
 - **`AC-007A-10`**: Given a rejected or expired cursor response (HTTP 400), the spider resets `CrawlTarget.cursor = ""` and restarts pagination from page 1 at most once; a second 400 marks the target failed and counts toward the 3-error circuit breaker.
@@ -318,17 +326,13 @@ All schema updates (`CrawlTarget`, `Host`, `Event` fields and indexes) must foll
 
 ### Migration Plan (Safe Migrations)
 1. **Migration on `lumacrawl`:**
-   - Add `cursor = models.CharField(max_length=500, blank=True)` to `CrawlTarget`.
-   - Add `is_backfilled = models.BooleanField(default=False, db_index=True)` to `Event`.
-   - Explicitly define and verify canonical `Host` completion and linking fields:
-     - `Host.personal_calendar = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL, related_name="personal_owner_hosts")`
-     - `Host.calendar_swept_at = models.DateTimeField(null=True, blank=True)`
-     - `Host.profile_swept_at = models.DateTimeField(null=True, blank=True)`
-     - `Host.past_events_complete = models.BooleanField(default=False, db_index=True)`
+   - Add `cursor` to `CrawlTarget`.
+   - Add `is_backfilled` to `Event`.
    - Add compound indexes:
      - `lumacrawl_crawltarget(status, kind, priority, next_attempt_at)`
      - `lumacrawl_event(is_backfilled, start_at)`
      - `lumacrawl_host(kind, past_events_complete)`
+   - Verify `Host.personal_calendar`, `Host.calendar_swept_at`, and `Host.profile_swept_at` schema definition.
 2. **Verification Protocol:**
    - Full SQLite backup to `C:\Users\farha\Documents\LumaCrawlerBackups\` outside git.
    - Forward, reverse, and forward cycle on `scratch/proof.sqlite3` with row counts verified before and after.
