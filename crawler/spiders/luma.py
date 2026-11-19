@@ -62,6 +62,8 @@ class LumaSpider(scrapy.Spider):
         crawl_run_id=None,
         event_cap=0,
         request_budget=0,
+        snowball_country="",
+        snowball_region="",
         **kwargs,
     ):
         super().__init__(**kwargs)
@@ -73,6 +75,10 @@ class LumaSpider(scrapy.Spider):
         self.only_filter = str(only)
         self.dry_run = str(dry_run).lower() in ("true", "1", "yes")
         self.crawl_run_id = int(crawl_run_id) if crawl_run_id else None
+        snowball_c = str(snowball_country or kwargs.get("snowball_countries", ""))
+        self.snowball_countries = [c.strip().upper() for c in snowball_c.split(",") if c.strip()]
+        snowball_r = str(snowball_region or kwargs.get("snowball_regions", ""))
+        self.snowball_regions = [r.strip().lower() for r in snowball_r.split(",") if r.strip()]
         self._pages_fetched = 0
         self._requests_issued = 0
         self._new_events = 0
@@ -792,6 +798,35 @@ class LumaSpider(scrapy.Spider):
             return False
         return True
 
+    def _event_matches_snowball_filter(self, event):
+        """Check if an event satisfies the optional snowball country/region filter."""
+        if not self.snowball_countries and not self.snowball_regions:
+            return True
+
+        event_country = (event.get("country") or "").strip()
+        event_region = (event.get("region") or "").strip()
+        event_city = (event.get("city") or "").strip()
+
+        if self.snowball_countries:
+            if event_country:
+                if not _country_in_scope(event_country, self.snowball_countries):
+                    return False
+            else:
+                loc_text = f"{event_region} {event_city}".strip().casefold()
+                alias_matches = any(
+                    _country_in_scope(token, self.snowball_countries)
+                    for token in loc_text.split()
+                ) if loc_text else False
+                if not alias_matches:
+                    return False
+
+        if self.snowball_regions:
+            loc_str = f"{event_region} {event_city}".strip().casefold()
+            if not any(r in loc_str for r in self.snowball_regions):
+                return False
+
+        return True
+
     def _enqueue_swept_event_detail(self, event, source_url, depth):
         from lumacrawl.models import Event
 
@@ -816,6 +851,13 @@ class LumaSpider(scrapy.Spider):
             logger.info(
                 "incomplete: depth limit hit for target %s (depth=%d >= max_depth=%d); stopping snowball branch",
                 source_url, depth, self.max_depth,
+            )
+            return
+
+        if not self._event_matches_snowball_filter(event):
+            logger.info(
+                "Skipping snowball relations for event %s outside snowball filter (country=%s, region=%s)",
+                event.get("luma_id"), event.get("country"), event.get("region"),
             )
             return
 

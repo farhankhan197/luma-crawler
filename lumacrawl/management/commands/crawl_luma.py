@@ -31,6 +31,8 @@ class Command(BaseCommand):
             choices=["", "events", "hosts", "event_pages", "manual_queue"],
         )
         parser.add_argument("--dry-run", action="store_true")
+        parser.add_argument("--snowball-country", type=str, default="", help="Comma-separated country codes/names for snowball relation following.")
+        parser.add_argument("--snowball-region", type=str, default="", help="Comma-separated region/city names for snowball relation following.")
 
     def handle(self, *args, **options):
         run = self._get_or_create_run(options)
@@ -74,6 +76,10 @@ class Command(BaseCommand):
             "-a",
             f"crawl_run_id={run.pk}",
         ]
+        if options.get("snowball_country"):
+            command.extend(["-a", f"snowball_country={options['snowball_country']}"])
+        if options.get("snowball_region"):
+            command.extend(["-a", f"snowball_region={options['snowball_region']}"])
         environment = os.environ.copy()
         environment["SCRAPY_SETTINGS_MODULE"] = "crawler.settings"
 

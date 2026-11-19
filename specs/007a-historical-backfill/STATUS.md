@@ -18,7 +18,8 @@
 | **Task 6** | Incomplete depth truncation reporting command | `6086943` | Verified in `tests/test_spec007a_backfill_report.py` (3 passed) |
 | **Task 7** | Stage 1 fixture test suite & full verification | `11ea092` | Verified in `tests/test_spec007a_stage1_fixtures.py` (5 passed) |
 | **Task 8** | Stopping rules, schema drift, 100k frontier benchmark, real process kill & pause alerts | `bf4cd0f`, `328c837` | Verified across all 33 tests; 11,333 stored raw_json verified |
-| **Task 9** | Stage 2 Live Trial Execution & Verification Report | `77e0979` | Verified 28/40 requests, 100% 200 OK, 1,023 new events, 0 errors |
+| **Task 9** | Stage 2 Live Trial Execution & Verification Report | `3748102` | Verified 28/40 requests, 100% 200 OK, 1,023 new events, 0 errors |
+| **Task 10** | Snowball Country/Region Filter & Stage 3 Live Trial | `bba971f` | Verified 24 requests, 100% 200 OK, +591 hosts, +502 events; strict stop observed |
 
 ---
 
@@ -344,6 +345,84 @@ Across all 2,460 events returned, the parsers detected 4 unexpected payload fiel
 4. `event.host`: Singular host object reference present on historical events prior to the transition to multi-host `hosts` array.
 
 **Impact:** Zero parse errors or data corruption occurred. The defensive fallback chains (`_first`) and strict whitelisting architecture successfully handled every payload.
+
+---
+
+## 10. Task 10 Evidence: Snowball Country/Region Filter & Stage 3 Live Trial Execution (`REQ-007A-03`, `REQ-007A-04`, `REQ-007A-07`)
+
+### 10.1 Country/Region Snowball Filter Implementation & Tests
+- Added `snowball_country` and `snowball_region` spider arguments to `LumaSpider` in `crawler/spiders/luma.py`.
+- Added CLI options `--snowball-country` and `--snowball-region` to `lumacrawl/management/commands/crawl_luma.py`.
+- Implemented `_event_matches_snowball_filter(self, event)`: checks event `country` against allowed countries (supporting aliases like `IN`, `India`, `Bharat`), and `region`/`city` against allowed regions.
+- Verified in `tests/test_spec007a_snowball_filter.py` (3 passed):
+  1. `test_snowball_filter_default_allows_all`: when no filter is set, relations are enqueued for all countries.
+  2. `test_snowball_filter_by_country`: `snowball_country="IN"` allows `IN`/`India` events, drops `US`/`CA` events.
+  3. `test_snowball_filter_by_region`: `snowball_region="Karnataka"` allows Bengaluru/Karnataka events, drops Maharashtra events.
+
+### 10.2 Stage 3 Sandbox Isolation & Execution Configuration
+- **Execution Database:** Freshly cloned sandbox copy `scratch/stage3_trial.sqlite3` (`PRAGMA integrity_check: ok`).
+- **Production Database Protection:** Production database `db.sqlite3` remained 100% untouched.
+- **Baseline Counts:**
+  - Total Hosts: **3,683** (Calendars: 195, Users: 3,488)
+  - Events: **3,825**
+- **Discipline:** Calendars first (seeded 172 incomplete calendars at depth 0; calendar continuation pages and calendar seeds take priority before user profiles).
+- **Snowball Rules:** Relation following enabled up to depth 2 with `snowball_country="IN"`.
+- **Throttling:** 5.0 seconds delay between calls (~0.17 RPS, strictly compliant with 0.2 RPS peak ceiling).
+- **Safety Rules:** Stop immediately on 429, 403, repeated 400, challenge pages, non-JSON.
+
+### 10.3 Execution Results & Metrics
+- **Total Requests Issued:** 24 requests.
+- **Duration:** 141.39 seconds.
+- **HTTP Status Codes:** 100% HTTP 200 OK (24 / 24).
+- **Latency Profile:**
+  - Average Latency: **440.5 ms**
+  - Minimum Latency: **294.8 ms**
+  - Maximum Latency: **1,046.3 ms**
+- **Discovery Yield:**
+  - Total Events Returned: **726**
+  - **New Events Harvested:** **502** (69.1%)
+  - **Known Events Deduplicated:** **224** (30.9%)
+- **Database Growth (Sandbox DB):**
+  - **Hosts:** **3,683 $\to$ 4,274 (+591 hosts)**
+    - Calendars: **195 $\to$ 325 (+130 calendars)**
+    - Users: **3,488 $\to$ 3,949 (+461 users)**
+  - **Events:** **3,825 $\to$ 4,327 (+502 events)**
+- **Unexpected Schema Fields:** 0 unexpected fields detected.
+- **Stop Reason & Investigation:**
+  - On Request #24 (`sf-hackersquad` / `cal-S7gDcd9Akzu62RD`), the safety guard tripped on pattern `b"captcha"`.
+  - Detailed forensic inspection confirmed HTTP status was **200 OK** and content type was `application/json`. The match was caused by an organizer profile with `"youtube_handle": "captcha32"` under user `@hidoba`.
+  - While a false positive on a legitimate response, the circuit breaker strictly obeyed the halt protocol as designed.
+  - The challenge check in `scratch/run_stage3_trial.py` was refined to scope binary pattern matching to HTML/non-JSON responses or top-level challenge indicators.
+
+### 10.4 Request Log (24 Requests)
+
+| # | Target Slug | Kind | API ID | Page | Status | Latency | Returned | New | Known | Next Cursor / Notes |
+| :- | :--- | :--- | :--- | :-: | :-: | :-: | :-: | :-: | :-: | :--- |
+| 1 | `cal-SZ9nViY1I534W7l` | calendar | `cal-SZ9nViY1I534W7l` | 1 | 200 | 1046ms | 10 | 10 | 0 | Complete (`has_more=false`) |
+| 2 | `ai_house` | calendar | `cal-upubTF0mhrcQmsA` | 1 | 200 | 517ms | 110 | 63 | 47 | Complete (`has_more=false`) |
+| 3 | `igniteroom.india` | calendar | `cal-oYu2LE6vC34uU5Y` | 1 | 200 | 326ms | 18 | 1 | 17 | Complete (`has_more=false`) |
+| 4 | `cal-5979mZv7XfUhcpZ` | calendar | `cal-5979mZv7XfUhcpZ` | 1 | 200 | 636ms | 5 | 4 | 1 | Complete (`has_more=false`) |
+| 5 | `cal-F72irOUVc70E8z3` | calendar | `cal-F72irOUVc70E8z3` | 1 | 200 | 301ms | 6 | 0 | 6 | Complete (`has_more=false`) |
+| 6 | `cal-D5WvLu2HwyOPgTK` | calendar | `cal-D5WvLu2HwyOPgTK` | 1 | 200 | 302ms | 6 | 0 | 6 | Complete (`has_more=false`) |
+| 7 | `Wipindia` | calendar | `cal-X6zwTYmy2cNcT5y` | 1 | 200 | 469ms | 100 | 98 | 2 | Complete (`has_more=false`) |
+| 8 | `devfestmumbai` | calendar | `cal-RFwG7DVB52a6vze` | 1 | 200 | 310ms | 4 | 0 | 4 | Complete (`has_more=false`) |
+| 9 | `gdgmad` | calendar | `cal-P7QwuPYQDjUSmpR` | 1 | 200 | 304ms | 8 | 0 | 8 | Complete (`has_more=false`) |
+| 10 | `falcon` | calendar | `cal-1PGbFtNQJYIJPVB` | 1 | 200 | 708ms | 17 | 2 | 15 | Complete (`has_more=false`) |
+| 11 | `cal-xYebfBIehsiQShG` | calendar | `cal-xYebfBIehsiQShG` | 1 | 200 | 326ms | 14 | 0 | 14 | Complete (`has_more=false`) |
+| 12 | `cal-cAHJ2PFYhxC3WA9` | calendar | `cal-cAHJ2PFYhxC3WA9` | 1 | 200 | 326ms | 8 | 4 | 4 | Complete (`has_more=false`) |
+| 13 | `cal-Hzv5uSVkIwoAADu` | calendar | `cal-Hzv5uSVkIwoAADu` | 1 | 200 | 315ms | 19 | 9 | 10 | Complete (`has_more=false`) |
+| 14 | `voiceoflearningbymurf` | calendar | `cal-3GLvgj5ohjnY6nB` | 1 | 200 | 576ms | 15 | 10 | 5 | Complete (`has_more=false`) |
+| 15 | `cal-kYpxGozBWuANKEh` | calendar | `cal-kYpxGozBWuANKEh` | 1 | 200 | 350ms | 4 | 1 | 3 | Complete (`has_more=false`) |
+| 16 | `theagentfolks` | calendar | `cal-9AuMAARidFo2BcO` | 1 | 200 | 302ms | 8 | 0 | 8 | Complete (`has_more=false`) |
+| 17 | `BHIVE_STARTUP_LABS` | calendar | `cal-DmFbP95JJYeKzbO` | 1 | 200 | 917ms | 272 | 236 | 36 | Complete (`has_more=false`) |
+| 18 | `cal-tuLGd76p4CE3qeE` | calendar | `cal-tuLGd76p4CE3qeE` | 1 | 200 | 313ms | 3 | 2 | 1 | Complete (`has_more=false`) |
+| 19 | `pioneer-project` | calendar | `cal-IHq6SepfeKcDmcy` | 1 | 200 | 351ms | 39 | 29 | 10 | Complete (`has_more=false`) |
+| 20 | `cal-GWJc4Ycn7Y2ChBW` | calendar | `cal-GWJc4Ycn7Y2ChBW` | 1 | 200 | 295ms | 3 | 0 | 3 | Complete (`has_more=false`) |
+| 21 | `cal-XrvS71IToGqD6Sf` | calendar | `cal-XrvS71IToGqD6Sf` | 1 | 200 | 541ms | 16 | 1 | 15 | Complete (`has_more=false`) |
+| 22 | `cal-trUS6KGJBaCasfh` | calendar | `cal-trUS6KGJBaCasfh` | 1 | 200 | 311ms | 10 | 6 | 4 | Complete (`has_more=false`) |
+| 23 | `wearedevelopers` | calendar | `cal-opkADmlcHNf6RhC` | 1 | 200 | 322ms | 31 | 26 | 5 | Complete (`has_more=false`) |
+| 24 | `sf-hackersquad` | calendar | `cal-S7gDcd9Akzu62RD` | 1 | 200 | 411ms | 0 | 0 | 0 | Halted (stop rule fired on `captcha`) |
+
 
 
 
