@@ -812,6 +812,14 @@ class LumaSpider(scrapy.Spider):
                     CrawlTarget.objects.filter(pk=target_id).update(status=CrawlTarget.STATUS_PENDING)
                 return
 
+            state = self._read_run_control()
+            if state in ("paused", "stopped"):
+                logger.info("Crawl control is '%s', stopping sweep pagination and preserving cursor", state)
+                if target_id:
+                    from lumacrawl.models import CrawlTarget
+                    CrawlTarget.objects.filter(pk=target_id).update(status=CrawlTarget.STATUS_PENDING, cursor=next_cursor)
+                return
+
             next_meta = {k: v for k, v in meta.items() if not k.startswith("download_")}
             next_meta["sweep_page"] = int(meta.get("sweep_page", 1)) + 1
             next_meta["pagination_cursor"] = next_cursor
