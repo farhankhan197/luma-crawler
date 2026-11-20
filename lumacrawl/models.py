@@ -283,6 +283,10 @@ class Event(models.Model):
     content_hash = models.CharField(max_length=64, blank=True)
     is_removed = models.BooleanField(default=False)
     is_backfilled = models.BooleanField(default=False, db_index=True)
+    is_out_of_scope = models.BooleanField(
+        default=False, db_index=True,
+        help_text="Flagged True when an event does not satisfy the active scope or online-event rule.",
+    )
 
     # Crawl metadata
     first_seen_at = models.DateTimeField(null=True, blank=True)

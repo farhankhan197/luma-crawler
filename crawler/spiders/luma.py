@@ -85,6 +85,8 @@ class LumaSpider(scrapy.Spider):
         scope_arg = str(kwargs.get("scope") or getattr(settings, "CRAWLER_SCOPE", "IN")).strip().upper()
         self.scope = "ALL" if scope_arg == "ALL" else "IN"
         self._scope_countries = ["IN"] if self.scope == "IN" else []
+        rule_arg = str(kwargs.get("online_event_rule") or getattr(settings, "CRAWLER_ONLINE_EVENT_RULE", "strict")).strip().lower()
+        self.online_event_rule = "host_based" if rule_arg == "host_based" else "strict"
         self._pages_fetched = 0
         self._requests_issued = 0
         self._new_events = 0
@@ -166,6 +168,12 @@ class LumaSpider(scrapy.Spider):
 
     def spider_closed(self, spider, reason):
         self._finish_crawl_run()
+        from lumacrawl.models import CrawlTarget
+        released = CrawlTarget.objects.filter(status=CrawlTarget.STATUS_IN_PROGRESS).update(
+            status=CrawlTarget.STATUS_PENDING
+        )
+        if released:
+            logger.info("spider_closed (%s): automatically released %d claimed in_progress targets back to pending", reason, released)
         logger.info(
             "LumaSpider closed. reason=%s pages=%d events=%d hosts=%d",
             reason, self._pages_fetched, self._new_events, self._new_hosts,
@@ -345,7 +353,9 @@ class LumaSpider(scrapy.Spider):
 
             if self.request_budget and self._requests_issued >= self.request_budget:
                 logger.info("request_budget=%d reached, stopping batch yield", self.request_budget)
-                CrawlTarget.objects.filter(id=target.id).update(status=CrawlTarget.STATUS_PENDING)
+                curr_idx = targets.index(target)
+                unprocessed_ids = [t.id for t in targets[curr_idx:]]
+                CrawlTarget.objects.filter(id__in=unprocessed_ids).update(status=CrawlTarget.STATUS_PENDING)
                 break
 
             self._requests_issued += 1
@@ -878,6 +888,14 @@ class LumaSpider(scrapy.Spider):
             return False
 
         # Online or unspecified country:
+        tz = (event.get("timezone") or "").strip().lower()
+        if tz in ("asia/kolkata", "asia/calcutta"):
+            return True
+
+        if self.online_event_rule == "strict":
+            return False
+
+        # host_based fallback:
         from lumacrawl.models import Host
         cal_id = event.get("calendar_luma_id")
         if cal_id:

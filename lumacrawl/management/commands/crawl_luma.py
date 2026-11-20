@@ -40,6 +40,7 @@ class Command(BaseCommand):
         parser.add_argument("--pagination-limit", type=int, default=20, help="API pagination_limit per sweep request.")
         parser.add_argument("--per-calendar-page-cap", type=int, default=0, help="Max sweep pages per calendar in a single run (0 = unlimited).")
         parser.add_argument("--scope", type=str, choices=["IN", "ALL"], default="", help="Crawl scope mode: IN (India events) or ALL (all events). Defaults to settings.CRAWLER_SCOPE.")
+        parser.add_argument("--online-event-rule", type=str, choices=["strict", "host_based"], default="", help="Online event rule under IN scope: strict (event timezone is Asia/Kolkata/Calcutta) or host_based (host in DB). Defaults to settings.CRAWLER_ONLINE_EVENT_RULE.")
 
     def handle(self, *args, **options):
         scope = (options.get("scope") or getattr(settings, "CRAWLER_SCOPE", "IN")).strip().upper()
@@ -122,6 +123,9 @@ class Command(BaseCommand):
         if options.get("per_calendar_page_cap"):
             command.extend(["-a", f"per_calendar_page_cap={options['per_calendar_page_cap']}"])
         command.extend(["-a", f"scope={scope}"])
+        online_event_rule = (options.get("online_event_rule") or getattr(settings, "CRAWLER_ONLINE_EVENT_RULE", "strict")).strip().lower()
+        if online_event_rule:
+            command.extend(["-a", f"online_event_rule={online_event_rule}"])
         environment = os.environ.copy()
         environment["SCRAPY_SETTINGS_MODULE"] = "crawler.settings"
 

@@ -146,7 +146,7 @@ def test_online_event_rule_under_in_mode():
     - Under ALL mode: always saved.
     """
     pipeline = EventPipeline()
-    spider_in = LumaSpider(scope="IN")
+    spider_in = LumaSpider(scope="IN", online_event_rule="host_based")
     spider_all = LumaSpider(scope="ALL")
 
     # India-based calendar (Asia/Kolkata timezone)
@@ -165,7 +165,7 @@ def test_online_event_rule_under_in_mode():
     )
     assert cal_us.is_india_based() is False
 
-    # 1. Online event on India calendar -> SAVED under IN
+    # 1. Online event on India calendar -> SAVED under IN (host_based)
     online_evt_1 = EventItem(
         luma_id="evt-online-in-cal",
         name="Virtual React India",
@@ -194,6 +194,122 @@ def test_online_event_rule_under_in_mode():
     # 3. Same foreign online event -> SAVED under ALL
     pipeline.process_item(online_evt_2, spider_all)
     assert Event.objects.filter(luma_id="evt-online-us-cal").exists()
+
+
+@pytest.mark.django_db
+def test_online_event_rule_strict_and_named_cases():
+    """Online event rule:
+    - strict: keep ONLY if the event's own timezone is Asia/Kolkata or Asia/Calcutta.
+    - host_based: keep if owning host or calendar is India-based in DB.
+    Tests specifically:
+    1. AI Dayton Coffee Talk (America/New_York, co-host The AI Collective in Kolkata):
+       - Dropped under strict.
+       - Kept under host_based.
+    2. Rote Playoffs Hackathon (Europe/London, calendar WeMakeDevs):
+       - Dropped under strict.
+       - Kept under host_based.
+    3. Mergetober (America/Los_Angeles, calendar WeMakeDevs):
+       - Dropped under strict.
+       - Kept under host_based.
+    4. India online event (Asia/Calcutta / Asia/Kolkata):
+       - Kept under both strict and host_based.
+    """
+    pipeline = EventPipeline()
+    spider_strict = LumaSpider(scope="IN", online_event_rule="strict")
+    spider_host_based = LumaSpider(scope="IN", online_event_rule="host_based")
+
+    # Host 1: The AI Collective (user in Asia/Kolkata)
+    ai_collective = Host.objects.create(
+        luma_id="usr-ai-collective-test",
+        name="The AI Collective",
+        kind=Host.KIND_USER,
+        timezone="Asia/Kolkata",
+    )
+    assert ai_collective.is_india_based() is True
+
+    # Host 2: WeMakeDevs (calendar with an India event)
+    wemakedevs = Host.objects.create(
+        luma_id="cal-wemakedevs-test",
+        name="WeMakeDevs",
+        kind=Host.KIND_CALENDAR,
+    )
+    Event.objects.create(
+        luma_id="evt-wmd-india-physical-test",
+        name="WeMakeDevs Hack Week",
+        country="IN",
+        calendar=wemakedevs,
+    )
+    assert wemakedevs.is_india_based() is True
+
+    # 1. AI Dayton case: America/New_York timezone, co-host The AI Collective
+    ai_dayton = EventItem(
+        luma_id="evt-ai-dayton-test",
+        name="AI Dayton Coffee Talk VIRTUAL: Do people like generative AI?",
+        country="",
+        location_type="zoom",
+        timezone="America/New_York",
+        hosts=[{"luma_id": "usr-ai-collective-test"}],
+        raw_json={"id": "evt-ai-dayton-test"},
+    )
+    # Under strict -> DROPPED
+    with pytest.raises(DropItem):
+        pipeline.process_item(ai_dayton, spider_strict)
+    assert not Event.objects.filter(luma_id="evt-ai-dayton-test").exists()
+
+    # Under host_based -> SAVED
+    pipeline.process_item(ai_dayton, spider_host_based)
+    assert Event.objects.filter(luma_id="evt-ai-dayton-test").exists()
+
+    # 2. Rote Playoffs case: Europe/London timezone, calendar WeMakeDevs
+    rote_playoffs = EventItem(
+        luma_id="evt-rote-playoffs-test",
+        name="[Online] Rote Playoffs Hackathon - Win a MacBook Pro + iPhone 17",
+        country="",
+        location_type="unknown",
+        timezone="Europe/London",
+        calendar_luma_id="cal-wemakedevs-test",
+        raw_json={"id": "evt-rote-playoffs-test"},
+    )
+    # Under strict -> DROPPED
+    with pytest.raises(DropItem):
+        pipeline.process_item(rote_playoffs, spider_strict)
+    assert not Event.objects.filter(luma_id="evt-rote-playoffs-test").exists()
+
+    # Under host_based -> SAVED
+    pipeline.process_item(rote_playoffs, spider_host_based)
+    assert Event.objects.filter(luma_id="evt-rote-playoffs-test").exists()
+
+    # 3. Mergetober case: America/Los_Angeles timezone, calendar WeMakeDevs
+    mergetober = EventItem(
+        luma_id="evt-mergetober-test",
+        name="Mergetober: Get a PR Merged, Win an iPhone Duo",
+        country="",
+        location_type="unknown",
+        timezone="America/Los_Angeles",
+        calendar_luma_id="cal-wemakedevs-test",
+        raw_json={"id": "evt-mergetober-test"},
+    )
+    # Under strict -> DROPPED
+    with pytest.raises(DropItem):
+        pipeline.process_item(mergetober, spider_strict)
+    assert not Event.objects.filter(luma_id="evt-mergetober-test").exists()
+
+    # Under host_based -> SAVED
+    pipeline.process_item(mergetober, spider_host_based)
+    assert Event.objects.filter(luma_id="evt-mergetober-test").exists()
+
+    # 4. India online event: Asia/Calcutta timezone -> SAVED under both
+    india_online = EventItem(
+        luma_id="evt-india-online-test",
+        name="WEBINAR: User Conversion Journey on Social Media Platforms",
+        country="",
+        location_type="meet",
+        timezone="Asia/Calcutta",
+        calendar_luma_id="cal-wemakedevs-test",
+        raw_json={"id": "evt-india-online-test"},
+    )
+    pipeline.process_item(india_online, spider_strict)
+    assert Event.objects.filter(luma_id="evt-india-online-test").exists()
 
 
 @pytest.mark.django_db

@@ -186,7 +186,7 @@ def test_stopping_rules_event_cap(caplog):
 
 @pytest.mark.django_db
 def test_stopping_rules_request_budget(caplog):
-    """REQ-007A-04: Spider enforces request_budget ceiling and does not exceed it across batches."""
+    """REQ-007A-04: Spider enforces request_budget ceiling and automatically releases remaining claimed targets back to pending."""
     import logging
     caplog.set_level(logging.INFO)
     spider = LumaSpider(request_budget=3)
@@ -207,9 +207,18 @@ def test_stopping_rules_request_budget(caplog):
     assert spider._requests_issued == 3
     assert "request_budget=3 reached" in caplog.text
 
+    # The 3 yielded targets are in_progress, but the 7 remaining claimed targets were automatically released to pending
+    assert CrawlTarget.objects.filter(status=CrawlTarget.STATUS_PENDING).count() == 7
+    assert CrawlTarget.objects.filter(status=CrawlTarget.STATUS_IN_PROGRESS).count() == 3
+
     # Subsequent claim yields 0 requests because budget is exhausted
     subsequent_requests = list(spider._claim_and_yield_batch())
     assert len(subsequent_requests) == 0
+
+    # On spider close, all remaining in_progress targets are automatically released
+    spider.spider_closed(spider, reason="closespider_pagecount")
+    assert CrawlTarget.objects.filter(status=CrawlTarget.STATUS_IN_PROGRESS).count() == 0
+    assert CrawlTarget.objects.filter(status=CrawlTarget.STATUS_PENDING).count() == 10
 
 
 @pytest.mark.django_db

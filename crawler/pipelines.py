@@ -108,13 +108,14 @@ class EventPipeline:
         from django.conf import settings
         scope = getattr(spider, "scope", getattr(settings, "CRAWLER_SCOPE", "IN"))
         data = dict(item)
-        if not self._is_event_in_scope(data, scope):
-            logger.info("EventPipeline: dropping out-of-scope event %s under scope=%s", data.get("luma_id"), scope)
+        online_event_rule = getattr(spider, "online_event_rule", None) or getattr(settings, "CRAWLER_ONLINE_EVENT_RULE", "strict")
+        if not self._is_event_in_scope(data, scope, online_event_rule):
+            logger.info("EventPipeline: dropping out-of-scope event %s under scope=%s, online_rule=%s", data.get("luma_id"), scope, online_event_rule)
             raise DropItem(f"Event {data.get('luma_id')} outside scope {scope}")
         return self._save_event(data)
 
     @classmethod
-    def _is_event_in_scope(cls, data: dict, scope: str) -> bool:
+    def _is_event_in_scope(cls, data: dict, scope: str, online_event_rule: str = "strict") -> bool:
         """Check if an event matches the active scope ('IN' or 'ALL').
 
         Rules:
@@ -123,7 +124,9 @@ class EventPipeline:
           - Save events whose country normalizes to 'IN'.
           - Drop events with explicit non-empty country != 'IN'.
           - Online events (no country or location_type == 'online'):
-            Saved ONLY if host or calendar is already in the DB as India-based.
+            - strict: keep ONLY if the event's own timezone is Asia/Kolkata or Asia/Calcutta.
+            - host_based: keep if timezone is Asia/Kolkata or Asia/Calcutta OR if host/calendar
+              is already in the DB as India-based.
         """
         if scope == "ALL":
             return True
@@ -133,6 +136,13 @@ class EventPipeline:
         if country == "IN":
             return True
         if country:
+            return False
+
+        tz = (data.get("timezone") or "").strip().lower()
+        if tz in ("asia/kolkata", "asia/calcutta"):
+            return True
+
+        if online_event_rule == "strict":
             return False
 
         from lumacrawl.models import Host
