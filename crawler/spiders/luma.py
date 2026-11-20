@@ -93,6 +93,8 @@ class LumaSpider(scrapy.Spider):
         self._control_poll_scheduled = False
         self._scope_cities = []
         self._scope_categories = []
+        import collections
+        self._pages_per_calendar = collections.Counter()
 
     def _touch_heartbeat(self):
         """Update run heartbeat in real-time on every request."""
@@ -296,6 +298,11 @@ class LumaSpider(scrapy.Spider):
         elif self.only_filter == "manual_queue":
             target_query = target_query.filter(source=CrawlTarget.SOURCE_MANUAL)
 
+        if self.per_calendar_page_cap:
+            capped_cal_ids = [cid for cid, count in self._pages_per_calendar.items() if count >= self.per_calendar_page_cap]
+            if capped_cal_ids:
+                target_query = target_query.exclude(kind=CrawlTarget.KIND_CALENDAR_HISTORY, luma_id__in=capped_cal_ids)
+
         backfill_kinds = (CrawlTarget.KIND_CALENDAR_HISTORY, CrawlTarget.KIND_PROFILE_HISTORY)
         backfill_target_query = target_query.filter(kind__in=backfill_kinds).order_by(
             models.Case(
@@ -348,6 +355,8 @@ class LumaSpider(scrapy.Spider):
                 api_id = target.luma_id or ""
                 period = "past"
                 req_url = host_sweep_api_url(route, api_id, period, cursor=target.cursor or None, limit=self.pagination_limit)
+                if route == "calendar":
+                    self._pages_per_calendar[api_id] += 1
                 yield scrapy.Request(
                     url=req_url,
                     callback=self.parse,
@@ -368,6 +377,7 @@ class LumaSpider(scrapy.Spider):
                         "cursor_resets": target.cursor_resets,
                         "is_backfilled": True,
                         "is_cursor_pagination": bool(target.cursor),
+                        "sweep_page": self._pages_per_calendar.get(api_id, 1),
                     },
                     dont_filter=True,
                 )
@@ -780,7 +790,9 @@ class LumaSpider(scrapy.Spider):
                 CrawlTarget.objects.filter(pk=target_id).update(cursor=next_cursor)
 
             # Per-calendar cap of N pages per run
-            current_page = int(meta.get("sweep_page", 1))
+            current_page = max(self._pages_per_calendar.get(api_id, 0), int(meta.get("sweep_page", 1)))
+            if route == "calendar":
+                self._pages_per_calendar[api_id] = current_page
             if route == "calendar" and self.per_calendar_page_cap and current_page >= self.per_calendar_page_cap:
                 logger.info(
                     "per_calendar_page_cap=%d reached for calendar %s (page %d), saving cursor and yielding to next target",
@@ -820,8 +832,10 @@ class LumaSpider(scrapy.Spider):
                     CrawlTarget.objects.filter(pk=target_id).update(status=CrawlTarget.STATUS_PENDING, cursor=next_cursor)
                 return
 
+            if route == "calendar":
+                self._pages_per_calendar[api_id] = current_page + 1
             next_meta = {k: v for k, v in meta.items() if not k.startswith("download_")}
-            next_meta["sweep_page"] = int(meta.get("sweep_page", 1)) + 1
+            next_meta["sweep_page"] = current_page + 1
             next_meta["pagination_cursor"] = next_cursor
             next_meta["is_cursor_pagination"] = True
             self._requests_issued += 1

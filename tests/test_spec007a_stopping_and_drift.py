@@ -127,6 +127,10 @@ def test_stopping_rules_per_calendar_page_cap(caplog):
     assert target.cursor == "cursor-page-3"
     assert target.status == CrawlTarget.STATUS_PENDING
 
+    # Verify that the capped calendar is not re-claimed in subsequent batch claims in the same run
+    subsequent_requests = list(spider._claim_and_yield_batch())
+    assert not any(req.meta.get("sweep_api_id") == "cal-cap-test" for req in subsequent_requests)
+
 
 @pytest.mark.django_db
 def test_stopping_rules_event_cap(caplog):
