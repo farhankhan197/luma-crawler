@@ -307,6 +307,8 @@ class LumaSpider(scrapy.Spider):
             ))
         elif self.only_filter == "profiles":
             target_query = target_query.filter(kind=CrawlTarget.KIND_PROFILE_HISTORY)
+        elif self.only_filter in ("calendars", "calendar_history"):
+            target_query = target_query.filter(kind=CrawlTarget.KIND_CALENDAR_HISTORY)
         elif self.only_filter == "manual_queue":
             target_query = target_query.filter(source=CrawlTarget.SOURCE_MANUAL)
 
