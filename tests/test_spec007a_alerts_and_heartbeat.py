@@ -187,3 +187,81 @@ def test_pause_alert_fires_on_repeated_400(monkeypatch):
     log = AuditLog.objects.filter(action="crawler.run_paused").first()
     assert log is not None
     assert "repeated HTTP 400" in log.metadata.get("reason", "")
+
+
+@pytest.mark.django_db
+def test_pause_on_high_median_latency():
+    """Stop rule: pause the run if the median latency of the last 20 requests exceeds 3 seconds."""
+    control = CrawlControl.objects.create(pk=1, state=CrawlControl.STATE_RUNNING)
+    run = CrawlRun.objects.create(status=CrawlRun.STATUS_RUNNING, active_slot=1)
+
+    crawler = MagicMock()
+    crawler.signals.connect = MagicMock()
+    middleware = BlockDetectorMiddleware(crawler)
+    spider = LumaSpider(crawl_run_id=run.id)
+
+    mock_req = MagicMock()
+    mock_req.url = "https://api.luma.com/calendar/get-items?calendar_api_id=cal-lat&period=past"
+
+    # Send 19 responses with 3.5s download_latency -> should not trigger yet
+    for _ in range(19):
+        mock_res = MagicMock()
+        mock_res.status = 200
+        mock_res.headers = {b"Content-Type": b"application/json"}
+        mock_res.body = b'{"entries": []}'
+        mock_res.meta = {"download_latency": 3.5}
+        res = middleware.process_response(mock_req, mock_res, spider)
+        assert res is mock_res
+
+    control.refresh_from_db()
+    assert control.state == CrawlControl.STATE_RUNNING
+
+    # 20th response with 3.2s download_latency -> median is 3.5s > 3.0s -> trips stop rule
+    mock_res_20 = MagicMock()
+    mock_res_20.status = 200
+    mock_res_20.headers = {b"Content-Type": b"application/json"}
+    mock_res_20.body = b'{"entries": []}'
+    mock_res_20.meta = {"download_latency": 3.2}
+
+    with pytest.raises(IgnoreRequest, match="Crawl paused due to high latency"):
+        middleware.process_response(mock_req, mock_res_20, spider)
+
+    control.refresh_from_db()
+    run.refresh_from_db()
+
+    assert control.state == CrawlControl.STATE_PAUSED
+    assert "High latency stop rule" in control.pause_reason
+    assert "exceeds 3.0s threshold" in control.pause_reason
+    assert run.status == CrawlRun.STATUS_PAUSED
+
+
+@pytest.mark.django_db
+def test_no_pause_when_median_latency_below_threshold():
+    """Verify that when the median of the last 20 requests is <= 3.0s, no pause occurs."""
+    control = CrawlControl.objects.create(pk=1, state=CrawlControl.STATE_RUNNING)
+    run = CrawlRun.objects.create(status=CrawlRun.STATUS_RUNNING, active_slot=1)
+
+    crawler = MagicMock()
+    crawler.signals.connect = MagicMock()
+    middleware = BlockDetectorMiddleware(crawler)
+    spider = LumaSpider(crawl_run_id=run.id)
+
+    mock_req = MagicMock()
+    mock_req.url = "https://api.luma.com/calendar/get-items?calendar_api_id=cal-ok&period=past"
+
+    # 10 fast requests (0.5s) and 10 slower requests (4.0s) -> sorted: 10 of 0.5, 10 of 4.0 -> median is 2.25s (< 3.0s)
+    latencies = [0.5] * 10 + [4.0] * 10
+    for lat in latencies:
+        mock_res = MagicMock()
+        mock_res.status = 200
+        mock_res.headers = {b"Content-Type": b"application/json"}
+        mock_res.body = b'{"entries": []}'
+        mock_res.meta = {"download_latency": lat}
+        res = middleware.process_response(mock_req, mock_res, spider)
+        assert res is mock_res
+
+    control.refresh_from_db()
+    run.refresh_from_db()
+    assert control.state == CrawlControl.STATE_RUNNING
+    assert run.status == CrawlRun.STATUS_RUNNING
+

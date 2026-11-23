@@ -6,8 +6,10 @@ Downloader middlewares:
   2. ProxyMiddleware          — weighted-random proxy selection with cooldown/scoring
 """
 from __future__ import annotations
+import collections
 import logging
 import random
+import statistics
 import time
 from datetime import timedelta
 
@@ -31,13 +33,16 @@ _CHALLENGE_PATTERNS = [
 
 # Exponential backoff base delay (seconds) for block events
 _BLOCK_BACKOFF_BASE = 30
+LATENCY_STOP_WINDOW = 20
+LATENCY_STOP_THRESHOLD = 3.0  # seconds
 
 
 class BlockDetectorMiddleware:
     """
-    Detects block signals (403, 429, challenge pages) and pauses the crawl.
+    Detects block signals (403, 429, challenge pages) and high latency pauses.
 
     Ground rule: on repeated blocks, back off exponentially then pause.
+    Ground rule: on high latency (median of last 20 requests > 3.0s), pause.
     Does NOT rotate proxies to bypass blocks.
     """
 
@@ -45,6 +50,7 @@ class BlockDetectorMiddleware:
         self.crawler = crawler
         self._consecutive_blocks = 0
         self._last_backoff = _BLOCK_BACKOFF_BASE
+        self._recent_latencies: collections.deque[float] = collections.deque(maxlen=LATENCY_STOP_WINDOW)
 
     @classmethod
     def from_crawler(cls, crawler):
@@ -56,6 +62,26 @@ class BlockDetectorMiddleware:
         logger.info("BlockDetectorMiddleware active for %s", spider.name)
 
     def process_response(self, request, response, spider):
+        # Rolling latency check: pause run if median latency of last 20 requests exceeds 3.0s
+        latency = response.meta.get("download_latency")
+        if latency is not None:
+            try:
+                self._recent_latencies.append(float(latency))
+            except (ValueError, TypeError):
+                pass
+            if len(self._recent_latencies) >= LATENCY_STOP_WINDOW:
+                med_latency = statistics.median(self._recent_latencies)
+                if med_latency > LATENCY_STOP_THRESHOLD:
+                    reason = f"High latency stop rule: median latency of last {LATENCY_STOP_WINDOW} requests is {med_latency:.2f}s (exceeds {LATENCY_STOP_THRESHOLD:.1f}s threshold)"
+                    self._recent_latencies.clear()
+                    logger.critical(
+                        "CRAWL PAUSED: %s. Persisting pause state.",
+                        reason,
+                    )
+                    from lumacrawl.run_control import pause_for_block
+                    pause_for_block(run_id=getattr(spider, "crawl_run_id", None), reason=reason)
+                    raise IgnoreRequest(f"Crawl paused due to high latency: {reason}")
+
         if response.status in (403, 429):
             return self._handle_block(request, response, spider, reason=f"HTTP {response.status}")
 
