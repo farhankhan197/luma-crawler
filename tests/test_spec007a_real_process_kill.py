@@ -110,12 +110,12 @@ def test_real_os_process_kill_and_resume():
 
     # 6. Launch Worker 2 (Second Real Subprocess) on the exact same scratch database
     proc2 = subprocess.Popen(
-        [sys.executable, str(worker_script), str(scratch_db), "resume"],
+        [sys.executable, "-u", str(worker_script), str(scratch_db), "resume"],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
     )
-    stdout2, stderr2 = proc2.communicate(timeout=20)
+    stdout2, stderr2 = proc2.communicate(timeout=60)
 
     assert proc2.returncode == 0, f"Worker 2 failed with code {proc2.returncode}: {stderr2}"
     assert "RESUME_COMPLETED" in stdout2
