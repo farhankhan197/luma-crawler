@@ -190,8 +190,8 @@ def test_pause_alert_fires_on_repeated_400(monkeypatch):
 
 
 @pytest.mark.django_db
-def test_pause_on_high_median_latency():
-    """Stop rule: pause the run if the median latency of the last 20 requests exceeds 3 seconds."""
+def test_tail_latency_stop_rule_p90_exceeds_10s():
+    """Stop rule: pause the run if p90 of the last 20 requests exceeds 10 seconds."""
     control = CrawlControl.objects.create(pk=1, state=CrawlControl.STATE_RUNNING)
     run = CrawlRun.objects.create(status=CrawlRun.STATUS_RUNNING, active_slot=1)
 
@@ -201,43 +201,38 @@ def test_pause_on_high_median_latency():
     spider = LumaSpider(crawl_run_id=run.id)
 
     mock_req = MagicMock()
-    mock_req.url = "https://api.luma.com/calendar/get-items?calendar_api_id=cal-lat&period=past"
+    mock_req.url = "https://api.luma.com/calendar/get-items?calendar_api_id=cal-p90&period=past"
 
-    # Send 19 responses with 3.5s download_latency -> should not trigger yet
-    for _ in range(19):
-        mock_res = MagicMock()
-        mock_res.status = 200
-        mock_res.headers = {b"Content-Type": b"application/json"}
-        mock_res.body = b'{"entries": []}'
-        mock_res.meta = {"download_latency": 3.5}
+    # 17 fast requests (1.0s) and 2 slow requests (12.0s) -> 19 requests total
+    for _ in range(17):
+        mock_res = MagicMock(status=200, headers={b"Content-Type": b"application/json"}, body=b'{"entries": []}', meta={"download_latency": 1.0})
+        res = middleware.process_response(mock_req, mock_res, spider)
+        assert res is mock_res
+
+    for _ in range(2):
+        mock_res = MagicMock(status=200, headers={b"Content-Type": b"application/json"}, body=b'{"entries": []}', meta={"download_latency": 12.0})
         res = middleware.process_response(mock_req, mock_res, spider)
         assert res is mock_res
 
     control.refresh_from_db()
     assert control.state == CrawlControl.STATE_RUNNING
 
-    # 20th response with 3.2s download_latency -> median is 3.5s > 3.0s -> trips stop rule
-    mock_res_20 = MagicMock()
-    mock_res_20.status = 200
-    mock_res_20.headers = {b"Content-Type": b"application/json"}
-    mock_res_20.body = b'{"entries": []}'
-    mock_res_20.meta = {"download_latency": 3.2}
-
-    with pytest.raises(IgnoreRequest, match="Crawl paused due to high latency"):
+    # 20th request with 14.0s -> sorted: 17 of 1.0s, 12.0s, 12.0s, 14.0s -> index 18 is 12.0s > 10.0s -> trips rule
+    mock_res_20 = MagicMock(status=200, headers={b"Content-Type": b"application/json"}, body=b'{"entries": []}', meta={"download_latency": 14.0})
+    with pytest.raises(IgnoreRequest, match="Crawl paused due to tail latency"):
         middleware.process_response(mock_req, mock_res_20, spider)
 
     control.refresh_from_db()
     run.refresh_from_db()
-
     assert control.state == CrawlControl.STATE_PAUSED
-    assert "High latency stop rule" in control.pause_reason
-    assert "exceeds 3.0s threshold" in control.pause_reason
+    assert "p90 latency" in control.pause_reason
+    assert "exceeds 10.0s threshold" in control.pause_reason
     assert run.status == CrawlRun.STATUS_PAUSED
 
 
 @pytest.mark.django_db
-def test_no_pause_when_median_latency_below_threshold():
-    """Verify that when the median of the last 20 requests is <= 3.0s, no pause occurs."""
+def test_tail_latency_stop_rule_three_requests_exceed_30s():
+    """Stop rule: pause the run if three requests exceed 30 seconds."""
     control = CrawlControl.objects.create(pk=1, state=CrawlControl.STATE_RUNNING)
     run = CrawlRun.objects.create(status=CrawlRun.STATUS_RUNNING, active_slot=1)
 
@@ -246,22 +241,86 @@ def test_no_pause_when_median_latency_below_threshold():
     middleware = BlockDetectorMiddleware(crawler)
     spider = LumaSpider(crawl_run_id=run.id)
 
-    mock_req = MagicMock()
-    mock_req.url = "https://api.luma.com/calendar/get-items?calendar_api_id=cal-ok&period=past"
+    mock_req = MagicMock(url="https://api.luma.com/calendar/get-items?calendar_api_id=cal-30s&period=past")
 
-    # 10 fast requests (0.5s) and 10 slower requests (4.0s) -> sorted: 10 of 0.5, 10 of 4.0 -> median is 2.25s (< 3.0s)
-    latencies = [0.5] * 10 + [4.0] * 10
-    for lat in latencies:
-        mock_res = MagicMock()
-        mock_res.status = 200
-        mock_res.headers = {b"Content-Type": b"application/json"}
-        mock_res.body = b'{"entries": []}'
-        mock_res.meta = {"download_latency": lat}
+    # Send 2 requests exceeding 30s + some normal requests
+    for _ in range(5):
+        middleware.process_response(mock_req, MagicMock(status=200, headers={b"Content-Type": b"application/json"}, body=b'{}', meta={"download_latency": 0.5}), spider)
+    middleware.process_response(mock_req, MagicMock(status=200, headers={b"Content-Type": b"application/json"}, body=b'{}', meta={"download_latency": 32.0}), spider)
+    middleware.process_response(mock_req, MagicMock(status=200, headers={b"Content-Type": b"application/json"}, body=b'{}', meta={"download_latency": 45.0}), spider)
+
+    control.refresh_from_db()
+    assert control.state == CrawlControl.STATE_RUNNING
+
+    # 3rd request exceeding 30s -> trips the rule
+    mock_res_3rd = MagicMock(status=200, headers={b"Content-Type": b"application/json"}, body=b'{}', meta={"download_latency": 31.5})
+    with pytest.raises(IgnoreRequest, match="Crawl paused due to tail latency"):
+        middleware.process_response(mock_req, mock_res_3rd, spider)
+
+    control.refresh_from_db()
+    run.refresh_from_db()
+    assert control.state == CrawlControl.STATE_PAUSED
+    assert "exceeded 30.0s" in control.pause_reason
+    assert run.status == CrawlRun.STATUS_PAUSED
+
+
+@pytest.mark.django_db
+def test_tail_latency_stop_rule_with_batch4_slow_tail():
+    """Verify that the tail latency stop rule trips when fed the exact Batch 4 slow tail latencies."""
+    control = CrawlControl.objects.create(pk=1, state=CrawlControl.STATE_RUNNING)
+    run = CrawlRun.objects.create(status=CrawlRun.STATUS_RUNNING, active_slot=1)
+
+    crawler = MagicMock()
+    crawler.signals.connect = MagicMock()
+    middleware = BlockDetectorMiddleware(crawler)
+    spider = LumaSpider(crawl_run_id=run.id)
+
+    # Actual last 20 requests latencies from Batch 4 log (in seconds)
+    batch4_tail = [
+        4.297, 1.468, 13.735, 8.391, 6.031, 0.422, 9.203, 18.234, 0.468, 0.516,
+        0.610, 1.297, 0.750, 0.297, 70.688, 53.297, 31.219, 0.703, 23.141, 0.985,
+    ]
+
+    mock_req = MagicMock(url="https://api.luma.com/calendar/get-items?calendar_api_id=cal-b4&period=past")
+
+    # Feed the sequence up to the request that triggers the stop rule (at index 16: 31.219s is the 3rd > 30s)
+    tripped = False
+    for i, lat in enumerate(batch4_tail):
+        mock_res = MagicMock(status=200, headers={b"Content-Type": b"application/json"}, body=b'{}', meta={"download_latency": lat})
+        try:
+            middleware.process_response(mock_req, mock_res, spider)
+        except IgnoreRequest:
+            tripped = True
+            break
+
+    assert tripped is True
+    control.refresh_from_db()
+    run.refresh_from_db()
+    assert control.state == CrawlControl.STATE_PAUSED
+    assert run.status == CrawlRun.STATUS_PAUSED
+    assert "Tail latency stop rule" in control.pause_reason
+
+
+@pytest.mark.django_db
+def test_no_pause_when_tail_latency_normal():
+    """Verify that normal sub-second / healthy requests do not trip the tail rule."""
+    control = CrawlControl.objects.create(pk=1, state=CrawlControl.STATE_RUNNING)
+    run = CrawlRun.objects.create(status=CrawlRun.STATUS_RUNNING, active_slot=1)
+
+    crawler = MagicMock()
+    crawler.signals.connect = MagicMock()
+    middleware = BlockDetectorMiddleware(crawler)
+    spider = LumaSpider(crawl_run_id=run.id)
+
+    mock_req = MagicMock(url="https://api.luma.com/calendar/get-items?calendar_api_id=cal-healthy&period=past")
+    for _ in range(25):
+        mock_res = MagicMock(status=200, headers={b"Content-Type": b"application/json"}, body=b'{}', meta={"download_latency": 0.35})
         res = middleware.process_response(mock_req, mock_res, spider)
         assert res is mock_res
 
     control.refresh_from_db()
     run.refresh_from_db()
     assert control.state == CrawlControl.STATE_RUNNING
+    assert run.status == CrawlRun.STATUS_RUNNING
     assert run.status == CrawlRun.STATUS_RUNNING
 
