@@ -139,6 +139,66 @@ class RunLifecycleTests(TestCase):
         self.assertTrue(AuditLog.objects.filter(action="crawler.run_resumed").exists())
         self.assertTrue(AuditLog.objects.filter(action="crawler.run_stop_requested").exists())
 
+    @patch("lumacrawl.management.commands.crawl_luma.subprocess.run")
+    def test_crawl_luma_start_recovers_interrupted_run_and_orphaned_targets(self, run_process):
+        """AC-003: Plain crawl_luma start automatically recovers an interrupted run and resets orphaned targets."""
+        run_process.return_value = Mock(returncode=0)
+
+        # 1. Setup a stale/interrupted run with dead PID and expired heartbeat
+        now = timezone.now()
+        stale_run = CrawlRun.objects.create(
+            profile=self.profile,
+            started_by=self.admin,
+            status=CrawlRun.STATUS_RUNNING,
+            active_slot=1,
+            process_id=9999999,
+            process_identity="fake-dead-token",
+            heartbeat_at=now - timedelta(hours=1),
+            started_at=now - timedelta(hours=1),
+        )
+        CrawlControl.objects.create(pk=1, state=CrawlControl.STATE_RUNNING)
+
+        # 2. Setup orphaned in-progress targets
+        t1 = CrawlTarget.objects.create(
+            url="https://api.luma.com/calendar/get-items?calendar_api_id=cal-rec1&period=past",
+            kind=CrawlTarget.KIND_CALENDAR_HISTORY,
+            status=CrawlTarget.STATUS_IN_PROGRESS,
+        )
+        t2 = CrawlTarget.objects.create(
+            url="https://api.luma.com/calendar/get-items?calendar_api_id=cal-rec2&period=past",
+            kind=CrawlTarget.KIND_CALENDAR_HISTORY,
+            status=CrawlTarget.STATUS_IN_PROGRESS,
+        )
+
+        # 3. Call plain crawl_luma start (no scripts, default management command invocation)
+        call_command(
+            "crawl_luma",
+            max_depth=10,
+            max_pages=0,
+            city="",
+            only="calendars",
+            dry_run=False,
+        )
+
+        # 4. Verify stale run was marked stopped and slot released
+        stale_run.refresh_from_db()
+        self.assertEqual(stale_run.status, CrawlRun.STATUS_STOPPED)
+        self.assertIsNone(stale_run.active_slot)
+        self.assertIsNotNone(stale_run.finished_at)
+        self.assertTrue(any("Run recovered automatically on restart" in evt for evt in (stale_run.events or [])))
+
+        # 5. Verify orphaned in-progress targets were reset to pending
+        t1.refresh_from_db()
+        t2.refresh_from_db()
+        self.assertEqual(t1.status, CrawlTarget.STATUS_PENDING)
+        self.assertEqual(t2.status, CrawlTarget.STATUS_PENDING)
+        self.assertEqual(CrawlTarget.objects.filter(status=CrawlTarget.STATUS_IN_PROGRESS).count(), 0)
+
+        # 6. Verify fresh run was created, attached, and finished cleanly
+        fresh_run = CrawlRun.objects.exclude(pk=stale_run.pk).get()
+        self.assertEqual(fresh_run.status, CrawlRun.STATUS_COMPLETED)
+        self.assertIsNone(fresh_run.active_slot)
+
     def test_scheduler_marks_dead_stale_run_failed(self):
         """AC-003-03: a dead process is failed once its heartbeat exceeds two minutes."""
         now = timezone.now()
