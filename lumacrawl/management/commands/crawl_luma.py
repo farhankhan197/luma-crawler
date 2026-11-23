@@ -30,7 +30,7 @@ class Command(BaseCommand):
             "--only",
             type=str,
             default="",
-            choices=["", "events", "hosts", "event_pages", "manual_queue", "backfill", "profiles"],
+            choices=["", "events", "hosts", "event_pages", "manual_queue", "backfill", "profiles", "calendars"],
         )
         parser.add_argument("--dry-run", action="store_true")
         parser.add_argument("--snowball-country", type=str, default="", help="Comma-separated country codes/names for snowball relation following.")
