@@ -14,6 +14,7 @@ sitemap_seeds.txt
 
 # Python caches and virtual environments
 scratch/
+file
 __pycache__/
 *.py[cod]
 .pytest_cache/
