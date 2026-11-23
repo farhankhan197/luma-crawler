@@ -62,6 +62,8 @@ def events(request):
 
 def _filtered_events(request):
     queryset = Event.objects.all()
+    if request.GET.get("include_out_of_scope") != "1":
+        queryset = queryset.filter(is_out_of_scope=False)
     query = request.GET.get("q", "").strip()
     if query:
         queryset = queryset.filter(

@@ -33,6 +33,7 @@ REASON_RECURRING = "recurring"
 REASON_PAGE_CAP = "page_cap"
 REASON_NO_SIGNAL = "no_signal"
 REASON_NO_CATEGORY = "no_category"
+REASON_OUT_OF_SCOPE = "out_of_scope"
 
 REASON_LABELS = {
     REASON_PAST: "Event has already started",
@@ -50,6 +51,7 @@ REASON_LABELS = {
     REASON_PAGE_CAP: "Page already reached the per-event page limit",
     REASON_NO_SIGNAL: "Score is below the review threshold",
     REASON_NO_CATEGORY: "Page has no category configured",
+    REASON_OUT_OF_SCOPE: "Event is flagged as out of scope",
 }
 
 # Luma writes country names in several forms; treat these as India.
@@ -109,6 +111,8 @@ def series_key(event) -> str:
 def check_event_eligibility(event, now=None) -> tuple[str, str] | None:
     """Return ``(code, detail)`` for the first event-level skip, else None."""
     now = now or timezone.now()
+    if getattr(event, "is_out_of_scope", False):
+        return REASON_OUT_OF_SCOPE, REASON_LABELS[REASON_OUT_OF_SCOPE]
     if event.is_removed:
         return REASON_REMOVED, REASON_LABELS[REASON_REMOVED]
     if event.never_promote:

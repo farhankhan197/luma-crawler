@@ -82,6 +82,13 @@ class Host(models.Model):
         (SCOPE_ALL, "All events"),
     ]
 
+    ONLINE_RULE_STRICT = "strict"
+    ONLINE_RULE_HOST_BASED = "host_based"
+    ONLINE_RULE_CHOICES = [
+        (ONLINE_RULE_STRICT, "Strict India timezone only (Asia/Kolkata or Asia/Calcutta)"),
+        (ONLINE_RULE_HOST_BASED, "Host-based (India timezone or host is India-based)"),
+    ]
+
     profile_swept_at = models.DateTimeField(null=True, blank=True)
     calendar_swept_at = models.DateTimeField(null=True, blank=True)
     past_events_complete = models.BooleanField(default=False, db_index=True)
@@ -93,6 +100,15 @@ class Host(models.Model):
         default=None,
         db_index=True,
         help_text="Scope under which past events were last fully swept ('IN' or 'ALL'). Null indicates unknown legacy sweep requiring re-sweep.",
+    )
+    past_events_online_rule = models.CharField(
+        max_length=20,
+        choices=ONLINE_RULE_CHOICES,
+        null=True,
+        blank=True,
+        default=None,
+        db_index=True,
+        help_text="Online-event rule under which past events were last fully swept ('strict' or 'host_based').",
     )
 
     # Learning: EMA of new events found per host crawl
@@ -567,6 +583,13 @@ class CrawlRun(models.Model):
         default=Host.SCOPE_IN,
         db_index=True,
         help_text="Active crawler scope for this run: IN or ALL.",
+    )
+    online_event_rule = models.CharField(
+        max_length=20,
+        choices=Host.ONLINE_RULE_CHOICES,
+        default=Host.ONLINE_RULE_STRICT,
+        db_index=True,
+        help_text="Active online event rule for this run: strict or host_based.",
     )
     active_slot = models.PositiveSmallIntegerField(null=True, blank=True, editable=False)
     stats = models.JSONField(

@@ -435,3 +435,112 @@ def test_guard_refuses_to_open_live_db():
     assert "strictly forbidden" in str(exc_info.value)
 
 
+@pytest.mark.django_db
+def test_online_rule_recorded_on_host_and_run_and_triggers_resweep():
+    """Item 3: Host and CrawlRun record online rule; changing rule triggers re-sweep."""
+    from crawler.spiders.luma import LumaSpider
+    from lumacrawl.models import CrawlRun
+
+    # 1. Sweep host under strict rule
+    spider_strict = LumaSpider(scope="IN", online_event_rule="strict")
+    host = Host.objects.create(
+        luma_id="cal-rule-test-1",
+        kind=Host.KIND_CALENDAR,
+    )
+    spider_strict._record_sweep_complete("calendar", host.luma_id, "past")
+    host.refresh_from_db()
+    assert host.past_events_complete is True
+    assert host.past_events_scope == "IN"
+    assert host.past_events_online_rule == "strict"
+
+    # Host is complete for strict
+    assert spider_strict._is_host_complete_for_scope(host) is True
+
+    # When running under host_based, the rule has changed -> triggers re-sweep (returns False)
+    spider_host_based = LumaSpider(scope="IN", online_event_rule="host_based")
+    assert spider_host_based._is_host_complete_for_scope(host) is False
+
+    # Now sweep under host_based
+    spider_host_based._record_sweep_complete("calendar", host.luma_id, "past")
+    host.refresh_from_db()
+    assert host.past_events_online_rule == "host_based"
+    assert spider_host_based._is_host_complete_for_scope(host) is True
+
+    # Switching back to strict also triggers re-sweep
+    assert spider_strict._is_host_complete_for_scope(host) is False
+
+    # CrawlRun records online_event_rule
+    run = CrawlRun.objects.create(
+        status=CrawlRun.STATUS_COMPLETED,
+        scope="IN",
+        online_event_rule="strict",
+    )
+    assert run.online_event_rule == "strict"
+
+
+@pytest.mark.django_db
+def test_is_out_of_scope_excluded_from_lists_exports_and_routing(tmp_path):
+    """Item 4: Lists, exports, and post routing exclude is_out_of_scope events by default."""
+    from django.test import RequestFactory
+    from accounts.data_views import _filtered_events
+    from lumacrawl.routing_service import check_event_eligibility, REASON_OUT_OF_SCOPE
+    from django.core.management import call_command
+    import csv
+
+    future_time = timezone.now() + timedelta(days=2)
+    in_scope_evt = Event.objects.create(
+        luma_id="evt-in-scope",
+        url="https://luma.com/evt-in-scope",
+        name="India In-Scope Event",
+        country="IN",
+        start_at=future_time,
+        is_out_of_scope=False,
+    )
+    out_scope_evt = Event.objects.create(
+        luma_id="evt-out-of-scope",
+        url="https://luma.com/evt-out-of-scope",
+        name="Foreign Out-of-Scope Event",
+        country="US",
+        start_at=future_time,
+        is_out_of_scope=True,
+    )
+
+    # 1. accounts.data_views._filtered_events (Event lists and UI exports)
+    rf = RequestFactory()
+    req_default = rf.get("/events/")
+    events_default = list(_filtered_events(req_default))
+    assert in_scope_evt in events_default
+    assert out_scope_evt not in events_default
+
+    req_include = rf.get("/events/?include_out_of_scope=1")
+    events_included = list(_filtered_events(req_include))
+    assert in_scope_evt in events_included
+    assert out_scope_evt in events_included
+
+    # 2. export_events management command (CLI exports)
+    csv_default = tmp_path / "events_default.csv"
+    call_command("export_events", "--format", "csv", "--output", str(csv_default))
+    with open(csv_default, encoding="utf-8-sig") as f:
+        rows = list(csv.DictReader(f))
+    names = [r["name"] for r in rows]
+    assert "India In-Scope Event" in names
+    assert "Foreign Out-of-Scope Event" not in names
+
+    csv_all = tmp_path / "events_all.csv"
+    call_command("export_events", "--format", "csv", "--include-out-of-scope", "--output", str(csv_all))
+    with open(csv_all, encoding="utf-8-sig") as f:
+        rows_all = list(csv.DictReader(f))
+    names_all = [r["name"] for r in rows_all]
+    assert "India In-Scope Event" in names_all
+    assert "Foreign Out-of-Scope Event" in names_all
+
+    # 3. Post routing eligibility
+    res_in = check_event_eligibility(in_scope_evt)
+    assert res_in is None  # eligible (or passes event-level check)
+
+    res_out = check_event_eligibility(out_scope_evt)
+    assert res_out is not None
+    assert res_out[0] == REASON_OUT_OF_SCOPE
+
+
+

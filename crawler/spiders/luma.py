@@ -81,6 +81,7 @@ class LumaSpider(scrapy.Spider):
         self.snowball_regions = [r.strip().lower() for r in snowball_r.split(",") if r.strip()]
         self.pagination_limit = int(kwargs.get("pagination_limit", 20))
         self.per_calendar_page_cap = int(kwargs.get("per_calendar_page_cap", 0))
+        self.per_profile_page_cap = int(kwargs.get("per_profile_page_cap", 0))
         from django.conf import settings
         scope_arg = str(kwargs.get("scope") or getattr(settings, "CRAWLER_SCOPE", "IN")).strip().upper()
         self.scope = "ALL" if scope_arg == "ALL" else "IN"
@@ -97,6 +98,7 @@ class LumaSpider(scrapy.Spider):
         self._scope_categories = []
         import collections
         self._pages_per_calendar = collections.Counter()
+        self._pages_per_profile = collections.Counter()
 
     def _touch_heartbeat(self):
         """Update run heartbeat in real-time on every request."""
@@ -303,6 +305,8 @@ class LumaSpider(scrapy.Spider):
                 CrawlTarget.KIND_CALENDAR_HISTORY,
                 CrawlTarget.KIND_PROFILE_HISTORY,
             ))
+        elif self.only_filter == "profiles":
+            target_query = target_query.filter(kind=CrawlTarget.KIND_PROFILE_HISTORY)
         elif self.only_filter == "manual_queue":
             target_query = target_query.filter(source=CrawlTarget.SOURCE_MANUAL)
 
@@ -310,6 +314,11 @@ class LumaSpider(scrapy.Spider):
             capped_cal_ids = [cid for cid, count in self._pages_per_calendar.items() if count >= self.per_calendar_page_cap]
             if capped_cal_ids:
                 target_query = target_query.exclude(kind=CrawlTarget.KIND_CALENDAR_HISTORY, luma_id__in=capped_cal_ids)
+
+        if self.per_profile_page_cap:
+            capped_prof_ids = [pid for pid, count in self._pages_per_profile.items() if count >= self.per_profile_page_cap]
+            if capped_prof_ids:
+                target_query = target_query.exclude(kind=CrawlTarget.KIND_PROFILE_HISTORY, luma_id__in=capped_prof_ids)
 
         backfill_kinds = (CrawlTarget.KIND_CALENDAR_HISTORY, CrawlTarget.KIND_PROFILE_HISTORY)
         backfill_target_query = target_query.filter(kind__in=backfill_kinds).order_by(
@@ -813,6 +822,20 @@ class LumaSpider(scrapy.Spider):
                     CrawlTarget.objects.filter(pk=target_id).update(status=CrawlTarget.STATUS_PENDING, cursor=next_cursor)
                 return
 
+            # Per-profile cap of N pages per run
+            current_profile_page = max(self._pages_per_profile.get(api_id, 0), int(meta.get("sweep_page", 1)))
+            if route in ("profile", "user"):
+                self._pages_per_profile[api_id] = current_profile_page
+            if route in ("profile", "user") and self.per_profile_page_cap and current_profile_page >= self.per_profile_page_cap:
+                logger.info(
+                    "per_profile_page_cap=%d reached for profile %s (page %d), saving cursor and yielding to next target",
+                    self.per_profile_page_cap, api_id, current_profile_page,
+                )
+                if target_id:
+                    from lumacrawl.models import CrawlTarget
+                    CrawlTarget.objects.filter(pk=target_id).update(status=CrawlTarget.STATUS_PENDING, cursor=next_cursor)
+                return
+
             if self.event_cap and self._new_events >= self.event_cap:
                 logger.info("event_cap=%d reached during sweep, stopping next page pagination", self.event_cap)
                 if target_id:
@@ -844,8 +867,11 @@ class LumaSpider(scrapy.Spider):
 
             if route == "calendar":
                 self._pages_per_calendar[api_id] = current_page + 1
+            if route in ("profile", "user"):
+                self._pages_per_profile[api_id] = current_profile_page + 1
+            next_page_num = (current_page + 1) if route == "calendar" else (current_profile_page + 1)
             next_meta = {k: v for k, v in meta.items() if not k.startswith("download_")}
-            next_meta["sweep_page"] = current_page + 1
+            next_meta["sweep_page"] = next_page_num
             next_meta["pagination_cursor"] = next_cursor
             next_meta["is_cursor_pagination"] = True
             self._requests_issued += 1
@@ -1037,13 +1063,19 @@ class LumaSpider(scrapy.Spider):
                         )
 
     def _is_host_complete_for_scope(self, host_obj):
-        """Return True if host's past events sweep is complete for current scope.
+        """Return True if host's past events sweep is complete for current scope and online rule.
 
         Rules:
         - If host not marked complete: False
         - If past_events_scope is None/empty (legacy sweep): False (re-swept once)
         - If past_events_scope == 'ALL': complete for both ALL and IN -> True
-        - If past_events_scope == 'IN': complete for IN only -> True if self.scope == 'IN' else False
+        - If past_events_scope == 'IN':
+          - If self.scope != 'IN': False
+          - Check online rule:
+            - host_rule = getattr(host_obj, "past_events_online_rule", None)
+            - If not host_rule: False (legacy or unrecorded rule, triggers re-sweep)
+            - If host_rule != self.online_event_rule: False (rule changed, triggers re-sweep)
+            - return True
         """
         if not host_obj or not getattr(host_obj, "past_events_complete", False):
             return False
@@ -1053,7 +1085,12 @@ class LumaSpider(scrapy.Spider):
         if host_scope == "ALL":
             return True
         if host_scope == "IN":
-            return self.scope == "IN"
+            if self.scope != "IN":
+                return False
+            host_rule = getattr(host_obj, "past_events_online_rule", None)
+            if host_rule and host_rule != self.online_event_rule:
+                return False
+            return True
         return False
 
     def _record_sweep_complete(self, route, host_luma_id, period):
@@ -1076,6 +1113,9 @@ class LumaSpider(scrapy.Spider):
         if hasattr(host, "past_events_scope"):
             host.past_events_scope = current_scope_str
             update_fields.append("past_events_scope")
+        if hasattr(host, "past_events_online_rule"):
+            host.past_events_online_rule = self.online_event_rule
+            update_fields.append("past_events_online_rule")
         host.save(update_fields=update_fields)
         self._recompute_past_complete(host)
 
@@ -1089,6 +1129,9 @@ class LumaSpider(scrapy.Spider):
                 if hasattr(owner, "past_events_scope"):
                     owner.past_events_scope = host.past_events_scope
                     owner_fields.append("past_events_scope")
+                if hasattr(owner, "past_events_online_rule"):
+                    owner.past_events_online_rule = host.past_events_online_rule
+                    owner_fields.append("past_events_online_rule")
                 owner.save(update_fields=owner_fields)
                 self._recompute_past_complete(owner)
 

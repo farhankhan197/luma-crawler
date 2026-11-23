@@ -30,7 +30,7 @@ class Command(BaseCommand):
             "--only",
             type=str,
             default="",
-            choices=["", "events", "hosts", "event_pages", "manual_queue", "backfill"],
+            choices=["", "events", "hosts", "event_pages", "manual_queue", "backfill", "profiles"],
         )
         parser.add_argument("--dry-run", action="store_true")
         parser.add_argument("--snowball-country", type=str, default="", help="Comma-separated country codes/names for snowball relation following.")
@@ -39,6 +39,7 @@ class Command(BaseCommand):
         parser.add_argument("--delay", type=float, default=0.0, help="Download delay between requests in seconds.")
         parser.add_argument("--pagination-limit", type=int, default=20, help="API pagination_limit per sweep request.")
         parser.add_argument("--per-calendar-page-cap", type=int, default=0, help="Max sweep pages per calendar in a single run (0 = unlimited).")
+        parser.add_argument("--per-profile-page-cap", type=int, default=0, help="Max sweep pages per user profile in a single run (0 = unlimited).")
         parser.add_argument("--scope", type=str, choices=["IN", "ALL"], default="", help="Crawl scope mode: IN (India events) or ALL (all events). Defaults to settings.CRAWLER_SCOPE.")
         parser.add_argument("--online-event-rule", type=str, choices=["strict", "host_based"], default="", help="Online event rule under IN scope: strict (event timezone is Asia/Kolkata/Calcutta) or host_based (host in DB). Defaults to settings.CRAWLER_ONLINE_EVENT_RULE.")
 
@@ -46,16 +47,20 @@ class Command(BaseCommand):
         scope = (options.get("scope") or getattr(settings, "CRAWLER_SCOPE", "IN")).strip().upper()
         if scope not in ("IN", "ALL"):
             scope = "IN"
+        online_event_rule = (options.get("online_event_rule") or getattr(settings, "CRAWLER_ONLINE_EVENT_RULE", "strict")).strip().lower()
+        if online_event_rule not in ("strict", "host_based"):
+            online_event_rule = "strict"
 
-        run = self._get_or_create_run(options, scope=scope)
+        run = self._get_or_create_run(options, scope=scope, online_event_rule=online_event_rule)
         now = timezone.now()
         run.status = CrawlRun.STATUS_RUNNING
         run.scope = scope
+        run.online_event_rule = online_event_rule
         run.process_id = os.getpid()
         run.process_identity = process_identity_token(run.process_id)
         run.process_started_at = now
         run.heartbeat_at = now
-        run.save(update_fields=["status", "scope", "process_id", "process_identity", "process_started_at", "heartbeat_at"])
+        run.save(update_fields=["status", "scope", "online_event_rule", "process_id", "process_identity", "process_started_at", "heartbeat_at"])
 
         if scope == "ALL":
             from lumacrawl.models import Host
@@ -122,6 +127,8 @@ class Command(BaseCommand):
             command.extend(["-a", f"pagination_limit={options['pagination_limit']}"])
         if options.get("per_calendar_page_cap"):
             command.extend(["-a", f"per_calendar_page_cap={options['per_calendar_page_cap']}"])
+        if options.get("per_profile_page_cap"):
+            command.extend(["-a", f"per_profile_page_cap={options['per_profile_page_cap']}"])
         command.extend(["-a", f"scope={scope}"])
         online_event_rule = (options.get("online_event_rule") or getattr(settings, "CRAWLER_ONLINE_EVENT_RULE", "strict")).strip().lower()
         if online_event_rule:
@@ -158,12 +165,13 @@ class Command(BaseCommand):
         if failure and final_status == CrawlRun.STATUS_FAILED:
             raise CommandError(failure)
 
-    def _get_or_create_run(self, options, scope="IN"):
+    def _get_or_create_run(self, options, scope="IN", online_event_rule="strict"):
         if options.get("crawl_run_id"):
             try:
                 run = CrawlRun.objects.get(pk=options["crawl_run_id"], active_slot=1)
                 run.scope = scope
-                run.save(update_fields=["scope"])
+                run.online_event_rule = online_event_rule
+                run.save(update_fields=["scope", "online_event_rule"])
                 # Ensure any orphaned in_progress targets from prior crashes are reset to pending
                 CrawlTarget.objects.filter(status=CrawlTarget.STATUS_IN_PROGRESS).update(
                     status=CrawlTarget.STATUS_PENDING
@@ -223,6 +231,7 @@ class Command(BaseCommand):
                     status=CrawlRun.STATUS_RUNNING,
                     active_slot=1,
                     scope=scope,
+                    online_event_rule=online_event_rule,
                     heartbeat_at=timezone.now(),
                     stats={"pages_fetched": 0, "events_new": 0, "events_changed": 0, "hosts_discovered": 0, "blocks_hit": 0},
                     events=["Started from the management command."],

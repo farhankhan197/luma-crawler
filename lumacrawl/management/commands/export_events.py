@@ -17,12 +17,15 @@ class Command(BaseCommand):
         parser.add_argument("--format", choices=["csv", "jsonl"], default="jsonl")
         parser.add_argument("--city", type=str, default="")
         parser.add_argument("--india-only", action="store_true", help="Export events located in India only.")
+        parser.add_argument("--include-out-of-scope", action="store_true", help="Include events flagged as is_out_of_scope=True (default: False).")
         parser.add_argument("--from", dest="from_date", type=str, default="")
         parser.add_argument("--to", dest="to_date", type=str, default="")
         parser.add_argument("--output", type=str, default="", help="Output file path (default: stdout)")
 
     def handle(self, *args, **options):
         qs = Event.objects.filter(is_removed=False).order_by("start_at")
+        if not options["include_out_of_scope"]:
+            qs = qs.filter(is_out_of_scope=False)
 
         if options["city"]:
             qs = qs.filter(city__iexact=options["city"])

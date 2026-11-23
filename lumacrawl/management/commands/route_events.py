@@ -42,7 +42,7 @@ class Command(BaseCommand):
         if config is None:
             config = RoutingConfig()
 
-        events = Event.objects.filter(start_at__gt=now, is_removed=False).order_by("start_at", "pk")
+        events = Event.objects.filter(start_at__gt=now, is_removed=False, is_out_of_scope=False).order_by("start_at", "pk")
         if options["event"]:
             events = events.filter(luma_id=options["event"])
         if options["limit"]:

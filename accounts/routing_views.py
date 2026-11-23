@@ -163,12 +163,12 @@ def needs_review(request):
         .order_by("-created_at").values_list("event_id", flat=True)[:500]
     )
     reviewed = list(
-        Event.objects.filter(pk__in=set(identifiers), review_dismissed=False, start_at__gt=now)
+        Event.objects.filter(pk__in=set(identifiers), review_dismissed=False, start_at__gt=now, is_out_of_scope=False)
         .prefetch_related("event_hosts__host")
     )
     uncategorised = list(
         Event.objects.filter(
-            start_at__gt=now, is_partial=False, review_dismissed=False,
+            start_at__gt=now, is_partial=False, review_dismissed=False, is_out_of_scope=False,
         ).filter(Q(categories=[]) | Q(categories__isnull=True))
         .exclude(pk__in=[event.pk for event in reviewed])[:50]
     )
@@ -221,7 +221,7 @@ def routing_rules(request):
                 },
             )
             matches = [
-                event for event in Event.objects.filter(start_at__gt=timezone.now(), is_partial=False)
+                event for event in Event.objects.filter(start_at__gt=timezone.now(), is_partial=False, is_out_of_scope=False)
                 if rule_matches(candidate, event)
             ]
             return render(request, "accounts/routing/rules.html", {
@@ -264,7 +264,7 @@ def _rule_rows(versions=None):
 
 def _sample_event(page):
     slugs = list(page.page_categories.values_list("category__slug", flat=True))
-    events = Event.objects.filter(start_at__gt=timezone.now(), is_partial=False).order_by("start_at")
+    events = Event.objects.filter(start_at__gt=timezone.now(), is_partial=False, is_out_of_scope=False).order_by("start_at")
     for event in events[:200]:
         values = {
             str(item.get("slug") if isinstance(item, dict) else item).lower()

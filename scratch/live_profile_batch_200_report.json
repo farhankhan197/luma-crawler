@@ -1,0 +1,35 @@
+{
+  "run_timestamp": "2026-11-23T04:45:46.579635+00:00",
+  "duration_seconds": 1223.74,
+  "exit_code": 0,
+  "requests_issued": 200,
+  "requests_budget": 200,
+  "events_returned_by_api": 3051,
+  "new_events_saved": 0,
+  "new_events_per_request": 0.0,
+  "hosts_growth": {
+    "initial": 15210,
+    "final": 15213,
+    "delta": 3
+  },
+  "events_growth": {
+    "initial": 25100,
+    "final": 25100,
+    "delta": 0
+  },
+  "profile_targets": {
+    "initial_pending": 11510,
+    "final_pending": 11449,
+    "swept": 61
+  },
+  "in_progress_targets_remaining": 0,
+  "duplicate_luma_ids": 0,
+  "latency_ms": {
+    "min": 281.0,
+    "p50": 344.0,
+    "p95": 500.0,
+    "max": 2282.0
+  },
+  "stop_rule_firings": 0,
+  "unexpected_fields": 0
+}

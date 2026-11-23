@@ -425,6 +425,11 @@ def scheduler_tick(*, now=None) -> list[int]:
     control = _control()
     control.scheduler_heartbeat_at = now
     control.save(update_fields=["scheduler_heartbeat_at", "updated_at"])
+    from lumacrawl.models import RequestRateState
+    RequestRateState.objects.update_or_create(
+        key="scheduler_heartbeat",
+        defaults={"next_allowed_at": now},
+    )
     failed = check_dead_run_processes(now=now)
     from lumacrawl.scheduling import schedule_due_runs, update_due_times
 
