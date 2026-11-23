@@ -13,6 +13,7 @@ events_sample.*
 sitemap_seeds.txt
 
 # Python caches and virtual environments
+scratch/
 __pycache__/
 *.py[cod]
 .pytest_cache/
