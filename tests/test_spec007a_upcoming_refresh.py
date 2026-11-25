@@ -63,7 +63,7 @@ def test_upcoming_yields_60d_calendars_and_14d_events():
 
     assert len(cal_urls) == 1
     assert "calendar_api_id=cal-up-ok" in cal_urls[0]
-    assert "period=upcoming" in cal_urls[0]
+    assert "period=future" in cal_urls[0]
 
     # evt-10d and evt-10d-restr are within 14 days (evt-40d is > 14 days)
     assert ev_10d.url in ev_urls

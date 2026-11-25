@@ -25,7 +25,7 @@ from crawler.urls import (
     canonicalise, classify_page, normalize_country,
     PAGE_KIND_DISCOVER, PAGE_KIND_CITY, PAGE_KIND_CATEGORY,
     PAGE_KIND_EVENT, PAGE_KIND_HOST, PAGE_KIND_CALENDAR,
-    paginated_events_api_url, host_url, calendar_url, host_sweep_api_url,
+    paginated_events_api_url, event_url, host_url, calendar_url, host_sweep_api_url,
 )
 from crawler.learning import (
     observe_schema_paths, check_schema_drift, raise_parser_health_failure,
@@ -213,14 +213,14 @@ class LumaSpider(scrapy.Spider):
                 return
             self._requests_issued += 1
             yield scrapy.Request(
-                url=host_sweep_api_url("calendar", cal_id, "upcoming", limit=self.pagination_limit),
+                url=host_sweep_api_url("calendar", cal_id, "future", limit=self.pagination_limit),
                 callback=self.parse,
                 errback=self._on_upcoming_error,
                 dont_filter=True,
                 meta={
                     "sweep_route": "calendar",
                     "sweep_api_id": cal_id,
-                    "sweep_period": "upcoming",
+                    "sweep_period": "future",
                     "sweep_page": 1,
                     "is_backfilled": False,
                     "source_url": f"https://lu.ma/{cal_id}",
@@ -244,9 +244,10 @@ class LumaSpider(scrapy.Spider):
             if self.request_budget and self._requests_issued >= self.request_budget:
                 logger.info("request_budget=%d reached during upcoming 14-day event queuing", self.request_budget)
                 return
+            req_url = ev.url if ev.url.startswith(("http://", "https://")) else event_url(ev.url.lstrip("/"))
             self._requests_issued += 1
             yield scrapy.Request(
-                url=ev.url,
+                url=req_url,
                 callback=self.parse,
                 errback=self._on_upcoming_error,
                 dont_filter=True,
@@ -977,8 +978,9 @@ class LumaSpider(scrapy.Spider):
                 if existing_ev is None and event.get("is_partial") and event.get("url"):
                     if not self.request_budget or self._requests_issued < self.request_budget:
                         self._requests_issued += 1
+                        ev_req_url = event["url"] if str(event["url"]).startswith(("http://", "https://")) else event_url(str(event["url"]).lstrip("/"))
                         yield scrapy.Request(
-                            url=event["url"],
+                            url=ev_req_url,
                             callback=self.parse,
                             errback=self._on_upcoming_error,
                             dont_filter=True,
@@ -1011,8 +1013,9 @@ class LumaSpider(scrapy.Spider):
                 if self.request_budget and self._requests_issued >= self.request_budget:
                     break
                 self._requests_issued += 1
+                missing_url = missing_ev.url if missing_ev.url.startswith(("http://", "https://")) else event_url(missing_ev.url.lstrip("/"))
                 yield scrapy.Request(
-                    url=missing_ev.url,
+                    url=missing_url,
                     callback=self.parse,
                     errback=self._on_upcoming_error,
                     dont_filter=True,
