@@ -65,7 +65,14 @@ class BlockDetectorMiddleware:
 
     def process_response(self, request, response, spider):
         # Tail latency stop rule: pause if p90 of last 20 requests > 10s or 3 requests > 30s
-        latency = response.meta.get("download_latency")
+        latency = None
+        try:
+            latency = response.meta.get("download_latency")
+        except AttributeError:
+            if isinstance(getattr(request, "meta", None), dict):
+                latency = request.meta.get("download_latency")
+        if not isinstance(latency, (int, float)) and isinstance(getattr(request, "meta", None), dict):
+            latency = request.meta.get("download_latency")
         if latency is not None:
             try:
                 self._recent_latencies.append(float(latency))

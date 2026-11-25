@@ -33,8 +33,13 @@ backup_dir = Path("C:/Users/farha/Documents/LumaCrawlerBackups")
 backup_dir.mkdir(parents=True, exist_ok=True)
 backup_file = backup_dir / f"luma_crawler_{timestamp}_pre_batch3_1000.sqlite3"
 
-print(f"Creating pre-batch backup to {backup_file} ...")
-shutil.copy2(db_file, backup_file)
+print(f"Creating pre-batch backup to {backup_file} via SQLite online backup API...")
+src_conn = sqlite3.connect(str(db_file))
+dst_conn = sqlite3.connect(str(backup_file))
+with dst_conn:
+    src_conn.backup(dst_conn, pages=250)
+dst_conn.close()
+src_conn.close()
 
 # Compute SHA-256 of backup
 sha256 = hashlib.sha256()

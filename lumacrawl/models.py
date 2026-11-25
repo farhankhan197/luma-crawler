@@ -92,6 +92,11 @@ class Host(models.Model):
     profile_swept_at = models.DateTimeField(null=True, blank=True)
     calendar_swept_at = models.DateTimeField(null=True, blank=True)
     past_events_complete = models.BooleanField(default=False, db_index=True)
+    is_restricted = models.BooleanField(
+        default=False,
+        db_index=True,
+        help_text="True if the host/calendar is member-only or returned HTTP 401/403 and should not be retried.",
+    )
     past_events_scope = models.CharField(
         max_length=10,
         choices=SCOPE_CHOICES,
@@ -445,12 +450,16 @@ class CrawlTarget(models.Model):
     STATUS_DONE = "done"
     STATUS_FAILED = "failed"
     STATUS_BLOCKED = "blocked"
+    STATUS_DEFERRED = "deferred"
+    STATUS_RESTRICTED = "restricted"
     STATUS_CHOICES = [
         (STATUS_PENDING, "Pending"),
         (STATUS_IN_PROGRESS, "In Progress"),
         (STATUS_DONE, "Done"),
         (STATUS_FAILED, "Failed"),
         (STATUS_BLOCKED, "Blocked"),
+        (STATUS_DEFERRED, "Deferred"),
+        (STATUS_RESTRICTED, "Restricted"),
     ]
 
     url = models.CharField(max_length=2000, unique=True, db_index=True)
@@ -485,6 +494,13 @@ class CrawlTarget(models.Model):
             models.Index(fields=["status", "next_attempt_at"]),
             models.Index(fields=["status", "priority", "depth"]),
             models.Index(fields=["status", "kind", "priority", "next_attempt_at"], name="idx_target_sched_prio"),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["kind", "luma_id"],
+                condition=~models.Q(luma_id=""),
+                name="uniq_target_kind_luma_id",
+            ),
         ]
 
     def __str__(self):
@@ -637,7 +653,8 @@ class CrawlRun(models.Model):
         return (
             f"Run #{self.pk} ({self.profile.name if self.profile_id else 'Legacy run'}) "
             f"finished as {self.get_status_display()}. Pages: {stats.get('pages_fetched', 0)}; "
-            f"new events: {stats.get('events_new', 0)}; changed events: {stats.get('events_changed', 0)}; "
+            f"new events: {stats.get('events_new', 0)}; updated events: {stats.get('events_changed', 0)}; "
+            f"cancelled events: {stats.get('events_cancelled', 0)}; "
             f"hosts discovered: {stats.get('hosts_discovered', 0)}."
         )
 

@@ -22,7 +22,7 @@ from crawler.parsers.host import parse_host, parse_calendar
 from crawler.parsers.discover import parse_discover, parse_paginated_events_api, parse_city_page
 from crawler.parsers.sweep import parse_sweep_response
 from crawler.urls import (
-    canonicalise, classify_page,
+    canonicalise, classify_page, normalize_country,
     PAGE_KIND_DISCOVER, PAGE_KIND_CITY, PAGE_KIND_CATEGORY,
     PAGE_KIND_EVENT, PAGE_KIND_HOST, PAGE_KIND_CALENDAR,
     paginated_events_api_url, host_url, calendar_url, host_sweep_api_url,
@@ -92,8 +92,11 @@ class LumaSpider(scrapy.Spider):
         self._requests_issued = 0
         self._new_events = 0
         self._changed_events = 0
+        self._cancelled_events = 0
         self._new_hosts = 0
         self._control_poll_scheduled = False
+        self._upcoming_yielded = False
+        self._upcoming_seen_ids = {}
         self._scope_cities = []
         self._scope_categories = []
         import collections
@@ -177,11 +180,106 @@ class LumaSpider(scrapy.Spider):
         if released:
             logger.info("spider_closed (%s): automatically released %d claimed in_progress targets back to pending", reason, released)
         logger.info(
-            "LumaSpider closed. reason=%s pages=%d events=%d hosts=%d",
-            reason, self._pages_fetched, self._new_events, self._new_hosts,
+            "LumaSpider closed. reason=%s pages=%d events_new=%d events_updated=%d events_cancelled=%d hosts=%d",
+            reason, self._pages_fetched, self._new_events, self._changed_events, self._cancelled_events, self._new_hosts,
         )
 
     # ── Frontier management ────────────────────────────────────────────────
+
+    def _yield_upcoming_requests(self):
+        """Yield requests for upcoming calendars (next 60 days) and events starting within 14 days."""
+        from django.utils import timezone
+        from lumacrawl.models import Event
+
+        now = timezone.now()
+        cal_ids = list(
+            Event.objects.filter(
+                start_at__gte=now,
+                start_at__lte=now + timedelta(days=60),
+                calendar__isnull=False,
+                is_out_of_scope=False,
+                is_removed=False,
+            )
+            .exclude(calendar__is_restricted=True)
+            .exclude(calendar__excluded=True)
+            .exclude(calendar__opted_out=True)
+            .values_list("calendar__luma_id", flat=True)
+            .order_by()
+            .distinct()
+        )
+        for cal_id in cal_ids:
+            if self.request_budget and self._requests_issued >= self.request_budget:
+                logger.info("request_budget=%d reached during upcoming calendar queuing", self.request_budget)
+                return
+            self._requests_issued += 1
+            yield scrapy.Request(
+                url=host_sweep_api_url("calendar", cal_id, "upcoming", limit=self.pagination_limit),
+                callback=self.parse,
+                errback=self._on_upcoming_error,
+                dont_filter=True,
+                meta={
+                    "sweep_route": "calendar",
+                    "sweep_api_id": cal_id,
+                    "sweep_period": "upcoming",
+                    "sweep_page": 1,
+                    "is_backfilled": False,
+                    "source_url": f"https://lu.ma/{cal_id}",
+                    "depth": 1,
+                    "upcoming_mode": True,
+                },
+            )
+
+        events_14d = list(
+            Event.objects.filter(
+                start_at__gte=now,
+                start_at__lte=now + timedelta(days=14),
+                is_out_of_scope=False,
+                is_removed=False,
+            )
+            .exclude(url="")
+            .order_by("start_at")
+            .only("id", "luma_id", "url")
+        )
+        for ev in events_14d:
+            if self.request_budget and self._requests_issued >= self.request_budget:
+                logger.info("request_budget=%d reached during upcoming 14-day event queuing", self.request_budget)
+                return
+            self._requests_issued += 1
+            yield scrapy.Request(
+                url=ev.url,
+                callback=self.parse,
+                errback=self._on_upcoming_error,
+                dont_filter=True,
+                meta={
+                    "upcoming_event_id": ev.pk,
+                    "upcoming_event_luma_id": ev.luma_id,
+                    "upcoming_mode": True,
+                    "depth": 1,
+                },
+            )
+
+    def _on_upcoming_error(self, failure):
+        from scrapy.spidermiddlewares.httperror import HttpError
+        from lumacrawl.models import Event, Host
+
+        request = getattr(failure, "request", None) or getattr(getattr(failure.value, "response", None), "request", None)
+        if failure.check(HttpError):
+            response = failure.value.response
+            status = getattr(response, "status", None)
+            if status in (404, 410):
+                event_id = request.meta.get("upcoming_event_id")
+                if event_id:
+                    updated = Event.objects.filter(pk=event_id, is_removed=False).update(is_removed=True)
+                    if updated:
+                        self._cancelled_events += 1
+                    logger.info("Upcoming event %s returned HTTP %s; marked is_removed=True", event_id, status)
+                return
+            if status in (401, 403):
+                cal_id = request.meta.get("sweep_api_id")
+                if cal_id:
+                    Host.objects.filter(luma_id=cal_id).update(is_restricted=True)
+                return
+        logger.warning("Upcoming refresh request failed: %s — %s", request.url, failure.getErrorMessage())
 
     def _recover_stale_targets(self):
         from django.conf import settings
@@ -220,6 +318,22 @@ class LumaSpider(scrapy.Spider):
             logger.info("request_budget=%d reached, stopping", self.request_budget)
             return
 
+        if self.only_filter == "upcoming":
+            if not self._upcoming_yielded:
+                self._upcoming_yielded = True
+                yield from self._yield_upcoming_requests()
+            return
+
+        from lumacrawl.models import Host
+        completed_host_ids = set(
+            Host.objects.filter(past_events_complete=True).values_list("luma_id", flat=True)
+        )
+        restricted_or_excluded_ids = set(
+            Host.objects.filter(
+                models.Q(is_restricted=True) | models.Q(excluded=True) | models.Q(opted_out=True)
+            ).values_list("luma_id", flat=True)
+        )
+
         batch_size = int(getattr(settings, "FRONTIER_BATCH_SIZE", 50))
         now = timezone.now()
 
@@ -228,7 +342,18 @@ class LumaSpider(scrapy.Spider):
                 status=CrawlTarget.STATUS_PENDING,
             ).filter(
                 models.Q(next_attempt_at__isnull=True) | models.Q(next_attempt_at__lte=now)
-            ).filter(
+            )
+        )
+        if restricted_or_excluded_ids:
+            target_query = target_query.exclude(luma_id__in=restricted_or_excluded_ids)
+        if completed_host_ids:
+            target_query = target_query.exclude(
+                kind__in=(CrawlTarget.KIND_CALENDAR_HISTORY, CrawlTarget.KIND_PROFILE_HISTORY),
+                luma_id__in=completed_host_ids,
+            )
+
+        target_query = (
+            target_query.filter(
                 ~models.Q(kind=CrawlTarget.KIND_EVENT) |
                 (
                     models.Q(kind=CrawlTarget.KIND_EVENT) & (
@@ -523,6 +648,25 @@ class LumaSpider(scrapy.Spider):
 
         if failure.check(HttpError):
             response = failure.value.response
+            if response.status == 401:
+                from lumacrawl.models import Host
+                host_luma_id = request.meta.get("sweep_host_luma_id") or request.meta.get("sweep_api_id")
+                if not host_luma_id and target_id:
+                    t_obj = CrawlTarget.objects.filter(pk=target_id).first()
+                    host_luma_id = t_obj.luma_id if t_obj else ""
+                if host_luma_id:
+                    Host.objects.filter(luma_id=host_luma_id).update(is_restricted=True)
+                    CrawlTarget.objects.filter(luma_id=host_luma_id).update(
+                        status=CrawlTarget.STATUS_RESTRICTED,
+                        last_status_code=401,
+                    )
+                elif target_id:
+                    CrawlTarget.objects.filter(pk=target_id).update(
+                        status=CrawlTarget.STATUS_RESTRICTED,
+                        last_status_code=401,
+                    )
+                logger.warning("Host/target %s returned HTTP 401; marked restricted and stopped retrying", host_luma_id or url)
+                return
             if response.status == 400 and (request.meta.get("pagination_cursor") or request.meta.get("is_cursor_pagination")):
                 if target_id:
                     target = CrawlTarget.objects.filter(pk=target_id).first()
@@ -627,7 +771,14 @@ class LumaSpider(scrapy.Spider):
         data = parse_event(next_data, open_graph=og, ld_json=ld, spark_description=description)
 
         if not data.get("luma_id"):
-            logger.warning("Event at %s has no luma_id — skipping", url)
+            upcoming_event_id = response.meta.get("upcoming_event_id")
+            if upcoming_event_id:
+                from lumacrawl.models import Event
+                if Event.objects.filter(pk=upcoming_event_id, is_removed=False).update(is_removed=True):
+                    self._cancelled_events += 1
+                logger.info("Upcoming event %s page has no event payload; marked is_removed=True", upcoming_event_id)
+            else:
+                logger.warning("Event at %s has no luma_id — skipping", url)
             return
 
         # Restrict stored events and host expansion according to crawler scope.
@@ -661,10 +812,18 @@ class LumaSpider(scrapy.Spider):
         yield item
         if existing_event is None:
             self._new_events += 1
+        elif _is_event_cancelled_payload(data.get("raw_json", {})):
+            if not existing_event.is_removed:
+                Event.objects.filter(pk=existing_event.pk).update(is_removed=True)
+                self._cancelled_events += 1
         elif previous_hash != Event.compute_hash(data.get("raw_json", {})):
             self._changed_events += 1
 
+        if response.meta.get("upcoming_mode"):
+            return
+
         if depth < self.max_depth:
+            country = normalize_country(data.get("country") or "")
             for host_ref in data.get("hosts", []):
                 slug = host_ref.get("slug")
                 host_identifier = slug or host_ref.get("luma_id")
@@ -789,6 +948,7 @@ class LumaSpider(scrapy.Spider):
             "[SWEEP_REQ] url=%s status=%d latency_ms=%.2f events=%d has_more=%s next_cursor=%s",
             response.url, status_code, latency_ms, events_count, has_more, next_cursor or "None",
         )
+        upcoming_mode = meta.get("upcoming_mode", False)
         for event in result["events"]:
             if not self._is_event_in_scope(event):
                 continue
@@ -799,10 +959,70 @@ class LumaSpider(scrapy.Spider):
             item["source_url"] = source_url
             if is_backfilled:
                 item["is_backfilled"] = True
-            self._new_events += 1
-            yield item
-            yield from self._enqueue_swept_event_detail(event, source_url, depth)
-            yield from self._enqueue_event_relations(event, source_url, depth, is_backfilled=is_backfilled)
+            if upcoming_mode:
+                from lumacrawl.models import Event
+                ev_id = event.get("luma_id")
+                if ev_id:
+                    self._upcoming_seen_ids.setdefault(api_id, set()).add(ev_id)
+                existing_ev = Event.objects.filter(luma_id=ev_id).only("id", "content_hash", "is_removed").first() if ev_id else None
+                if existing_ev is None:
+                    self._new_events += 1
+                elif _is_event_cancelled_payload(event.get("raw_json", {})):
+                    if not existing_ev.is_removed:
+                        Event.objects.filter(pk=existing_ev.pk).update(is_removed=True)
+                        self._cancelled_events += 1
+                elif existing_ev.content_hash != Event.compute_hash(event.get("raw_json", {})):
+                    self._changed_events += 1
+                yield item
+                if existing_ev is None and event.get("is_partial") and event.get("url"):
+                    if not self.request_budget or self._requests_issued < self.request_budget:
+                        self._requests_issued += 1
+                        yield scrapy.Request(
+                            url=event["url"],
+                            callback=self.parse,
+                            errback=self._on_upcoming_error,
+                            dont_filter=True,
+                            meta={"upcoming_mode": True, "depth": depth + 1},
+                        )
+            else:
+                self._new_events += 1
+                yield item
+                yield from self._enqueue_swept_event_detail(event, source_url, depth)
+                yield from self._enqueue_event_relations(event, source_url, depth, is_backfilled=is_backfilled)
+
+        if upcoming_mode and not (result.get("has_more") and result.get("next_cursor")):
+            # Verify any known future events (> 30m out) on this calendar that disappeared from period=upcoming
+            from django.utils import timezone
+            from lumacrawl.models import Event
+            seen = self._upcoming_seen_ids.get(api_id, set())
+            missing_qs = (
+                Event.objects.filter(
+                    calendar__luma_id=api_id,
+                    start_at__gte=timezone.now() + timedelta(minutes=30),
+                    start_at__lte=timezone.now() + timedelta(days=60),
+                    is_out_of_scope=False,
+                    is_removed=False,
+                )
+                .exclude(luma_id__in=seen)
+                .exclude(url="")
+                .only("id", "luma_id", "url")
+            )
+            for missing_ev in missing_qs:
+                if self.request_budget and self._requests_issued >= self.request_budget:
+                    break
+                self._requests_issued += 1
+                yield scrapy.Request(
+                    url=missing_ev.url,
+                    callback=self.parse,
+                    errback=self._on_upcoming_error,
+                    dont_filter=True,
+                    meta={
+                        "upcoming_event_id": missing_ev.pk,
+                        "upcoming_event_luma_id": missing_ev.luma_id,
+                        "upcoming_mode": True,
+                        "depth": depth + 1,
+                    },
+                )
 
         if result.get("has_more") and result.get("next_cursor"):
             next_cursor = result["next_cursor"]
@@ -1289,10 +1509,26 @@ class LumaSpider(scrapy.Spider):
             update_run_stats(
                 self.crawl_run_id, pages_fetched=self._pages_fetched,
                 events_new=self._new_events, events_changed=self._changed_events,
-                hosts_discovered=self._new_hosts,
+                events_cancelled=self._cancelled_events, hosts_discovered=self._new_hosts,
             )
         except Exception as exc:
             logger.error("Could not finish CrawlRun: %s", exc)
+
+
+def _is_event_cancelled_payload(raw_json: dict) -> bool:
+    """Return True if an event payload indicates the event was cancelled or deleted."""
+    if not isinstance(raw_json, dict):
+        return False
+    ev = raw_json.get("event") if isinstance(raw_json.get("event"), dict) else raw_json
+    if not isinstance(ev, dict):
+        return False
+    if str(ev.get("visibility") or "").lower() == "cancelled":
+        return True
+    if str(ev.get("event_status") or ev.get("status") or "").lower() in ("cancelled", "canceled", "deleted"):
+        return True
+    if ev.get("is_cancelled") or ev.get("cancelled_at") or ev.get("deleted_at"):
+        return True
+    return False
 
 
 def _is_india(country):

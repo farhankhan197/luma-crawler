@@ -10,10 +10,13 @@ backup_dir = Path("C:/Users/farha/Documents/LumaCrawlerBackups")
 backup_dir.mkdir(parents=True, exist_ok=True)
 backup_file = backup_dir / f"luma_crawler_{timestamp}_pre_live_db.sqlite3"
 
-import shutil
-
-print(f"Backing up {source_path} to {backup_file} via raw file copy...")
-shutil.copy2(source_path, backup_file)
+print(f"Backing up {source_path} to {backup_file} via SQLite online backup API...")
+src_conn = sqlite3.connect(source_path)
+dst_conn = sqlite3.connect(backup_file)
+with dst_conn:
+    src_conn.backup(dst_conn, pages=250)
+dst_conn.close()
+src_conn.close()
 
 # Verify integrity
 chk_conn = sqlite3.connect(backup_file)

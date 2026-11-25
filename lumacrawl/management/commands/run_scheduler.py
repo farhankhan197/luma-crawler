@@ -1,7 +1,7 @@
 """Scheduler heartbeat and crawler process watchdog."""
 
 import time
-
+from django.utils import timezone
 from django.core.management.base import BaseCommand, CommandError
 
 from lumacrawl.practice_publisher import publish_due_posts
@@ -19,12 +19,29 @@ class Command(BaseCommand):
         interval = options["interval"]
         if interval < 1:
             raise CommandError("--interval must be at least one second.")
+        import os
+        from django.conf import settings
+
+        log_dir = os.path.join(settings.BASE_DIR, "logs")
+        os.makedirs(log_dir, exist_ok=True)
+        log_file_path = os.path.join(log_dir, "scheduler.log")
+
         while True:
+            now_str = timezone.now().strftime("%Y-%m-%d %H:%M:%S UTC")
             actions = scheduler_tick()
             published = publish_due_posts()
-            self.stdout.write(
-                f"Scheduler heartbeat recorded; actions: {len(actions)}; published: {len(published)}."
-            )
+            line = f"[{now_str}] Scheduler heartbeat recorded; actions: {len(actions)}; published: {len(published)}."
+            try:
+                if self.stdout:
+                    self.stdout.write(line)
+                    self.stdout.flush()
+            except Exception:
+                pass
+            try:
+                with open(log_file_path, "a", encoding="utf-8") as f:
+                    f.write(line + "\n")
+            except Exception:
+                pass
             if options["once"]:
                 return
             time.sleep(interval)

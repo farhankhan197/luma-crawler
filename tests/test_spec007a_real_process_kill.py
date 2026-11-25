@@ -15,34 +15,22 @@ from django.conf import settings
 
 
 @pytest.mark.django_db
-def test_real_os_process_kill_and_resume():
+def test_real_os_process_kill_and_resume(tmp_path):
     """AC-007A-02: Real OS process kill (SIGKILL/TerminateProcess) mid-crawl preserves cursor; second process resumes and completes."""
-    scratch_dir = Path(settings.BASE_DIR) / "scratch"
-    scratch_dir.mkdir(exist_ok=True)
-    scratch_db = scratch_dir / "test_real_kill.sqlite3"
-    if scratch_db.exists():
-        scratch_db.unlink()
+    from django.db import connection
 
-    # 1. Create scratch database with full schema by running migrations (never touching live db.sqlite3)
-    env = dict(sys.modules["os"].environ)
-    env["DATABASE_URL"] = f"sqlite:///{scratch_db.resolve()}"
-    subprocess.run(
-        [sys.executable, str(Path(settings.BASE_DIR) / "manage.py"), "migrate", "--noinput"],
-        cwd=str(settings.BASE_DIR),
-        env=env,
-        check=True,
-        capture_output=True,
-    )
+    scratch_dir = Path(settings.BASE_DIR) / "scratch"
+    scratch_db = tmp_path / "test_real_kill.sqlite3"
+
+    # 1. Clone the already-migrated test database schema using SQLite's online backup API
+    # (avoids slow disk-heavy `manage.py migrate` subprocesses on Windows and never touches db.sqlite3)
+    connection.ensure_connection()
+    dst_conn = sqlite3.connect(scratch_db)
+    with dst_conn:
+        connection.connection.backup(dst_conn)
+    dst_conn.close()
 
     conn = sqlite3.connect(scratch_db)
-
-    # Clear application test rows from scratch db to ensure clean slate
-    cols = [r[1] for r in conn.execute("PRAGMA table_info(lumacrawl_host)").fetchall()]
-    if "past_events_scope" not in cols:
-        conn.execute("ALTER TABLE lumacrawl_host ADD COLUMN past_events_scope varchar(10) DEFAULT NULL")
-    run_cols = [r[1] for r in conn.execute("PRAGMA table_info(lumacrawl_crawlrun)").fetchall()]
-    if "scope" not in run_cols:
-        conn.execute("ALTER TABLE lumacrawl_crawlrun ADD COLUMN scope varchar(10) NOT NULL DEFAULT 'IN'")
 
     conn.execute("DELETE FROM lumacrawl_event")
     conn.execute("DELETE FROM lumacrawl_eventhost")
@@ -54,8 +42,8 @@ def test_real_os_process_kill_and_resume():
         "INSERT INTO lumacrawl_host ("
         "luma_id, kind, slug, name, bio, avatar_url, website, social_links, "
         "raw_json, excluded, yield_score, timezone, past_events_complete, "
-        "opt_out_reason, opted_out, cover_image_permission, past_events_scope"
-        ") VALUES (?, 'calendar', 'fixture-calendar', 'Fixture Calendar', '', '', '', '{}', '{}', 0, 0.0, '', 0, '', 0, 'none', 'IN')",
+        "opt_out_reason, opted_out, cover_image_permission, past_events_scope, is_restricted"
+        ") VALUES (?, 'calendar', 'fixture-calendar', 'Fixture Calendar', '', '', '', '{}', '{}', 0, 0.0, '', 0, '', 0, 'none', 'IN', 0)",
         (cal_id,),
     )
     conn.execute(

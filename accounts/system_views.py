@@ -95,16 +95,28 @@ def health(request):
     scope_label = "IN (India events)" if active_scope == "IN" else "ALL (All events)"
     scope_status = {"light": "green", "label": scope_label, "detail": f"Crawler active boundary mode: {active_scope}."}
 
-    # 10. Backfill Progress & Target Estimates
+    # 10. Backfill Progress & Host Estimates (count Hosts, not CrawlTargets)
     from lumacrawl.models import CrawlTarget, Host
 
     cals_swept = Host.objects.filter(kind=Host.KIND_CALENDAR, past_events_complete=True).count()
-    cals_pending = CrawlTarget.objects.filter(
-        kind=CrawlTarget.KIND_CALENDAR_HISTORY, status=CrawlTarget.STATUS_PENDING
+    cals_pending = Host.objects.filter(
+        kind=Host.KIND_CALENDAR,
+        past_events_complete=False,
+        excluded=False,
+        opted_out=False,
+        is_restricted=False,
     ).count()
-    profs_pending = CrawlTarget.objects.filter(
-        kind=CrawlTarget.KIND_PROFILE_HISTORY, status=CrawlTarget.STATUS_PENDING
-    ).count()
+    deferred_profile_ids = CrawlTarget.objects.filter(
+        kind=CrawlTarget.KIND_PROFILE_HISTORY,
+        status=CrawlTarget.STATUS_DEFERRED,
+    ).values("luma_id")
+    profs_pending = Host.objects.filter(
+        kind=Host.KIND_USER,
+        past_events_complete=False,
+        excluded=False,
+        opted_out=False,
+        is_restricted=False,
+    ).exclude(luma_id__in=deferred_profile_ids).count()
     total_pending_reqs = int(cals_pending * 1.5 + profs_pending * 1.2)
     daily_budget = 1000
     est_batches = max(1, (total_pending_reqs + daily_budget - 1) // daily_budget) if total_pending_reqs > 0 else 0

@@ -1,0 +1,127 @@
+============================= test session starts =============================
+platform win32 -- Python 3.12.6, pytest-9.2.0, pluggy-1.7.0
+django: version: 6.1.3, settings: config.settings (from ini)
+rootdir: C:\Users\farha\code\luma_crawler
+configfile: pytest.ini
+plugins: anyio-4.12.1, Faker-40.44.0, langsmith-0.7.22, asyncio-1.4.1.post1, django-4.14.0
+asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 494 items
+
+tests\test_account_services.py .....................                     [  4%]
+tests\test_clean_targets.py ..                                           [  4%]
+tests\test_exclusion.py ......                                           [  5%]
+tests\test_exports.py ..                                                 [  6%]
+tests\test_geocoding.py ..                                               [  6%]
+tests\test_instagram_safety.py ....                                      [  7%]
+tests\test_pipelines.py ........                                         [  9%]
+tests\test_proxies.py ......                                             [ 10%]
+tests\test_recursion.py ..                                               [ 10%]
+tests\test_retry_blank_descriptions.py ....                              [ 11%]
+tests\test_role_matrix.py .....                                          [ 12%]
+tests\test_schema_drift.py .........                                     [ 14%]
+tests\test_spec003_foundation.py ....                                    [ 15%]
+tests\test_spec003_run_control.py ................                       [ 18%]
+tests\test_spec003_scheduling_scope.py .........                         [ 20%]
+tests\test_spec003_submission.py ...........                             [ 22%]
+tests\test_spec004_enqueue.py .....                                      [ 23%]
+tests\test_spec004_pages.py ...............                              [ 26%]
+tests\test_spec004_quality.py .....                                      [ 27%]
+tests\test_spec004_sweeps.py .................                           [ 30%]
+tests\test_spec005_accuracy.py .                                         [ 31%]
+tests\test_spec005_pages.py ...................                          [ 35%]
+tests\test_spec005_rendering.py .......                                  [ 36%]
+tests\test_spec005_routing.py ......................                     [ 40%]
+tests\test_spec005_seed.py .....                                         [ 41%]
+tests\test_spec006_approval_service.py ..........                        [ 43%]
+tests\test_spec006_expiry_legacy.py ...                                  [ 44%]
+tests\test_spec006_page_mgmt.py ......                                   [ 45%]
+tests\test_spec006_practice_publisher.py ....                            [ 46%]
+tests\test_spec006_scheduler.py .....                                    [ 47%]
+tests\test_spec006_state_machine.py .......................              [ 52%]
+tests\test_spec006_ui_flows.py .....                                     [ 53%]
+tests\test_spec007_alerts.py .....                                       [ 54%]
+tests\test_spec007_backups.py ...                                        [ 54%]
+tests\test_spec007_encryption.py ....                                    [ 55%]
+tests\test_spec007_pages.py ....                                         [ 56%]
+tests\test_spec007_pg_migration.py ..                                    [ 56%]
+tests\test_spec007_retention.py ...                                      [ 57%]
+tests\test_spec007a_alerts_and_heartbeat.py .........                    [ 59%]
+tests\test_spec007a_automatic_recovery.py ....                           [ 60%]
+tests\test_spec007a_backfill_report.py ...                               [ 60%]
+tests\test_spec007a_profile_whitelist.py .                               [ 60%]
+tests\test_spec007a_purge_scrubbing.py ...                               [ 61%]
+tests\test_spec007a_real_process_kill.py .                               [ 61%]
+tests\test_spec007a_restricted_and_dedup.py ....                         [ 62%]
+tests\test_spec007a_retention.py .                                       [ 62%]
+tests\test_spec007a_routing_snowball.py ........                         [ 64%]
+tests\test_spec007a_scope_setting.py .                                   [ 64%]
+tests\test_spec007a_selectable_scope.py ...........                      [ 66%]
+tests\test_spec007a_snowball_filter.py ...                               [ 67%]
+tests\test_spec007a_stage1_fixtures.py .....                             [ 68%]
+tests\test_spec007a_stopping_and_drift.py ......                         [ 69%]
+tests\test_spec007a_upcoming_refresh.py ...                              [ 70%]
+tests\test_clean_targets.py .......                                      [ 71%]
+tests\test_parsers.py ....................                               [ 75%]
+tests\test_politeness.py .....                                           [ 76%]
+tests\test_recursion.py .                                                [ 76%]
+tests\test_retry_blank_descriptions.py .                                 [ 77%]
+tests\test_secret_scan.py ...                                            [ 77%]
+tests\test_spec003_scheduling_scope.py .                                 [ 77%]
+tests\test_spec004_classifier.py .........                               [ 79%]
+tests\test_spec004_sweeps.py .....                                       [ 80%]
+tests\test_spec005_scoring.py ..............                             [ 83%]
+tests\test_spec006_state_machine.py .................................... [ 90%]
+.........................                                                [ 95%]
+tests\test_spec007a_block_detector_json.py ..                            [ 96%]
+tests\test_spec007a_profile_whitelist.py .                               [ 96%]
+tests\test_spec007a_routing_snowball.py .                                [ 96%]
+tests\test_spec007a_scope_setting.py .                                   [ 96%]
+tests\test_spec007a_selectable_scope.py .                                [ 97%]
+tests\test_url_access_policy.py .                                        [ 97%]
+tests\test_urls.py .............                                         [100%]
+
+============================== warnings summary ===============================
+..\..\AppData\Roaming\Python\Python312\site-packages\pytest_django\plugin.py:394
+  C:\Users\farha\AppData\Roaming\Python\Python312\site-packages\pytest_django\plugin.py:394: RemovedInDjango2028Warning: The EMAIL_BACKEND setting is deprecated. Migrate to MAILERS before Django 2028.
+    dj_settings.DATABASES  # noqa: B018
+
+tests/test_account_services.py::AccountFlowTests::test_admin_users_page_shows_copyable_invitation_link_and_assigns_roles
+tests/test_account_services.py::AccountFlowTests::test_admin_users_page_shows_copyable_invitation_link_and_assigns_roles
+  C:\Users\farha\code\luma_crawler\tests\test_account_services.py:193: RemovedInDjango2028Warning: The EMAIL_BACKEND setting is deprecated. Migrate to MAILERS before Django 2028.
+    with override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend"):
+
+tests/test_spec003_run_control.py::RunLifecycleTests::test_crawl_command_attaches_to_the_existing_platform_run
+tests/test_spec003_run_control.py::RunLifecycleTests::test_crawl_luma_start_recovers_interrupted_run_and_orphaned_targets
+tests/test_spec003_run_control.py::RunLifecycleTests::test_failed_process_launch_releases_database_slot
+tests/test_spec003_run_control.py::RunLifecycleTests::test_scheduler_marks_dead_stale_run_failed
+  C:\Users\farha\code\luma_crawler\lumacrawl\run_control.py:393: RemovedInDjango2028Warning: The 'fail_silently' argument is deprecated. See 'Migrating email to mailers' in Django's documentation for recommended replacements.
+    sent = send_mail(
+
+tests/test_spec003_run_control.py::RunLifecycleTests::test_failed_process_launch_releases_database_slot
+tests/test_spec007_alerts.py::test_send_alert_email_and_webhook
+tests/test_spec007_alerts.py::test_scheduler_heartbeat_missing_alert
+tests/test_spec007_alerts.py::test_disk_usage_critical_alert
+tests/test_spec007_alerts.py::test_post_failed_alert
+tests/test_spec007a_alerts_and_heartbeat.py::test_failed_run_sends_real_alert_email_and_webhook
+  C:\Users\farha\code\luma_crawler\lumacrawl\alerts.py:98: RemovedInDjango2028Warning: The 'fail_silently' argument is deprecated. See 'Migrating email to mailers' in Django's documentation for recommended replacements.
+    send_mail(
+
+tests/test_spec003_run_control.py::BlockPauseTests::test_repeated_block_persists_pause_and_emails_admin
+tests/test_spec003_run_control.py::BlockPauseTests::test_repeated_block_persists_pause_and_emails_admin
+  C:\Python312\Lib\unittest\case.py:589: RemovedInDjango2028Warning: The EMAIL_BACKEND setting is deprecated. Migrate to MAILERS before Django 2028.
+    if method() is not None:
+
+tests/test_spec003_run_control.py::BlockPauseTests::test_repeated_block_persists_pause_and_emails_admin
+  C:\Users\farha\code\luma_crawler\lumacrawl\run_control.py:320: RemovedInDjango2028Warning: The 'fail_silently' argument is deprecated. See 'Migrating email to mailers' in Django's documentation for recommended replacements.
+    send_mail(
+
+tests/test_spec006_expiry_legacy.py::test_daily_digest_and_immediate_notifications
+  C:\Users\farha\code\luma_crawler\lumacrawl\notifications.py:59: RemovedInDjango2028Warning: The 'fail_silently' argument is deprecated. See 'Migrating email to mailers' in Django's documentation for recommended replacements.
+    send_mail(
+
+tests/test_spec006_expiry_legacy.py::test_daily_digest_and_immediate_notifications
+  C:\Users\farha\code\luma_crawler\lumacrawl\notifications.py:100: RemovedInDjango2028Warning: The 'fail_silently' argument is deprecated. See 'Migrating email to mailers' in Django's documentation for recommended replacements.
+    send_mail(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+====================== 494 passed, 18 warnings in 37.96s ======================

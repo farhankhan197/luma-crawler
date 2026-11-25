@@ -13,7 +13,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from lumacrawl.models import CrawlControl, CrawlRun, CrawlTarget, RunProfile
-from lumacrawl.run_control import _append_event, finish_run, process_identity_token, process_is_alive
+from lumacrawl.run_control import _append_event, _python_executable, finish_run, process_identity_token, process_is_alive
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +30,7 @@ class Command(BaseCommand):
             "--only",
             type=str,
             default="",
-            choices=["", "events", "hosts", "event_pages", "manual_queue", "backfill", "profiles", "calendars"],
+            choices=["", "events", "hosts", "event_pages", "manual_queue", "backfill", "profiles", "calendars", "upcoming"],
         )
         parser.add_argument("--dry-run", action="store_true")
         parser.add_argument("--snowball-country", type=str, default="", help="Comma-separated country codes/names for snowball relation following.")
@@ -93,7 +93,7 @@ class Command(BaseCommand):
         )
 
         command = [
-            sys.executable,
+            _python_executable(),
             "-m",
             "scrapy",
             "crawl",
@@ -233,7 +233,7 @@ class Command(BaseCommand):
                     scope=scope,
                     online_event_rule=online_event_rule,
                     heartbeat_at=timezone.now(),
-                    stats={"pages_fetched": 0, "events_new": 0, "events_changed": 0, "hosts_discovered": 0, "blocks_hit": 0},
+                    stats={"pages_fetched": 0, "events_new": 0, "events_changed": 0, "events_cancelled": 0, "hosts_discovered": 0, "blocks_hit": 0},
                     events=["Started from the management command."],
                 )
         except IntegrityError as exc:

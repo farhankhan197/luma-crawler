@@ -322,5 +322,84 @@ def test_no_pause_when_tail_latency_normal():
     run.refresh_from_db()
     assert control.state == CrawlControl.STATE_RUNNING
     assert run.status == CrawlRun.STATUS_RUNNING
-    assert run.status == CrawlRun.STATUS_RUNNING
+
+
+@pytest.mark.django_db
+def test_failed_run_sends_real_alert_email_and_webhook(settings):
+    """Verify finish_run(STATUS_FAILED) sends a real alert email and real HTTP POST webhook."""
+    import json
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from django.core import mail
+    from lumacrawl.models import RunProfile
+    from lumacrawl.run_control import finish_run
+
+    received = []
+
+    class WebhookHandler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length", "0"))
+            body = self.rfile.read(length).decode("utf-8")
+            received.append({
+                "path": self.path,
+                "headers": dict(self.headers),
+                "payload": json.loads(body),
+            })
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"ok")
+
+        def log_message(self, format, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), WebhookHandler)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.handle_request, daemon=True)
+    thread.start()
+
+    try:
+        settings.ALERT_EMAIL_RECIPIENTS = ["ops@example.com"]
+        settings.ALERT_WEBHOOK_URL = f"http://127.0.0.1:{port}/webhook"
+        mail.outbox.clear()
+
+        CrawlControl.objects.create(pk=1, state=CrawlControl.STATE_RUNNING)
+        profile, _ = RunProfile.objects.get_or_create(
+            slug="quick_refresh",
+            defaults={"name": "Quick refresh", "options": {"only": "calendars"}},
+        )
+        run = CrawlRun.objects.create(
+            profile=profile,
+            status=CrawlRun.STATUS_RUNNING,
+            active_slot=1,
+            scope="IN",
+            online_event_rule="strict",
+        )
+
+        finish_run(
+            run_id=run.pk,
+            status=CrawlRun.STATUS_FAILED,
+            message="Simulated spider crash: exit code 1",
+        )
+        thread.join(timeout=5)
+    finally:
+        server.server_close()
+
+    run.refresh_from_db()
+    assert run.status == CrawlRun.STATUS_FAILED
+
+    assert len(mail.outbox) == 1
+    email_msg = mail.outbox[0]
+    assert email_msg.subject == f"[LumaCrawler Alert] Crawl run #{run.pk} failed"
+    assert email_msg.to == ["ops@example.com"]
+    assert "Severity: ALERT" in email_msg.body
+    assert "Kind: run_failed" in email_msg.body
+    assert "Simulated spider crash: exit code 1" in email_msg.body
+
+    assert len(received) == 1
+    payload = received[0]["payload"]
+    assert payload["kind"] == "run_failed"
+    assert payload["title"] == f"Crawl run #{run.pk} failed"
+    assert payload["message"] == "Simulated spider crash: exit code 1"
+    assert payload["metadata"] == {"run_id": run.pk, "profile": "quick_refresh"}
+
 

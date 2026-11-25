@@ -50,6 +50,8 @@ class HostPipeline:
                 logger.info("HostPipeline: keeping excluded host %s cleared", luma_id)
                 data["_host_pk"] = existing.pk
                 return data
+            raw_json = data.get("raw_json", {}) or {}
+            is_restricted = bool(existing and existing.is_restricted) or (raw_json.get("access_level") == "member-only")
             host, created = Host.objects.update_or_create(
                 luma_id=luma_id,
                 defaults={
@@ -66,7 +68,8 @@ class HostPipeline:
                     "event_hosted_count": data.get("event_hosted_count"),
                     "event_attended_count": data.get("event_attended_count"),
                     "event_together_count": data.get("event_together_count"),
-                    "raw_json": data.get("raw_json", {}),
+                    "raw_json": raw_json,
+                    "is_restricted": is_restricted,
                     "last_crawled_at": now,
                 },
             )
@@ -394,8 +397,9 @@ class FrontierPipeline:
         luma_id = data.get("luma_id") or ""
         if luma_id:
             from lumacrawl.models import Host
-            if Host.objects.filter(luma_id=luma_id, excluded=True).exists():
-                logger.info("FrontierPipeline: dropping target for tombstoned host %s", luma_id)
+            from django.db.models import Q
+            if Host.objects.filter(luma_id=luma_id).filter(Q(excluded=True) | Q(is_restricted=True)).exists():
+                logger.info("FrontierPipeline: dropping target for excluded/restricted host %s", luma_id)
                 return data
 
         discovered_from = None
@@ -403,21 +407,28 @@ class FrontierPipeline:
             df_url = canonicalise(data["discovered_from_url"])
             discovered_from = CrawlTarget.objects.filter(url=df_url).first()
 
-        target, created = CrawlTarget.objects.get_or_create(
-            url=url,
-            defaults={
-                "kind": data.get("kind", "event"),
-                "source": CrawlTarget.SOURCE_SEED if data.get("kind") in {"seed", "city", "category"} else CrawlTarget.SOURCE_DISCOVERED,
-                "luma_id": luma_id,
-                "country": normalize_country(data.get("country") or ""),
-                "status": CrawlTarget.STATUS_PENDING,
-                "priority": data.get("priority", 0),
-                "depth": data.get("depth", 0),
-                "cursor": data.get("cursor", "") or "",
-                "cursor_resets": data.get("cursor_resets", 0) or 0,
-                "discovered_from": discovered_from,
-            },
-        )
+        kind = data.get("kind", "event")
+        existing = None
+        if luma_id:
+            existing = CrawlTarget.objects.filter(kind=kind, luma_id=luma_id).first()
+        if existing is not None:
+            target, created = existing, False
+        else:
+            target, created = CrawlTarget.objects.get_or_create(
+                url=url,
+                defaults={
+                    "kind": kind,
+                    "source": CrawlTarget.SOURCE_SEED if kind in {"seed", "city", "category"} else CrawlTarget.SOURCE_DISCOVERED,
+                    "luma_id": luma_id,
+                    "country": normalize_country(data.get("country") or ""),
+                    "status": CrawlTarget.STATUS_PENDING,
+                    "priority": data.get("priority", 0),
+                    "depth": data.get("depth", 0),
+                    "cursor": data.get("cursor", "") or "",
+                    "cursor_resets": data.get("cursor_resets", 0) or 0,
+                    "discovered_from": discovered_from,
+                },
+            )
         # Refresh country metadata on targets that were seeded before the
         # India-only filter was added, without resetting their crawl status.
         country = normalize_country(data.get("country", ""))

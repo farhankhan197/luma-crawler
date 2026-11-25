@@ -24,6 +24,16 @@ class RunAlreadyActive(ValidationError):
     """Raised when the database already has an active crawler process."""
 
 
+def _python_executable() -> str:
+    """Return console python.exe when invoked from pythonw.exe so child Scrapy processes have valid stdio."""
+    exe = Path(sys.executable)
+    if exe.name.lower() == "pythonw.exe":
+        candidate = exe.with_name("python.exe")
+        if candidate.exists():
+            return str(candidate)
+    return sys.executable
+
+
 def process_launch_options(platform_name: str | None = None) -> dict:
     platform_name = platform_name or sys.platform
     if platform_name.startswith("win"):
@@ -208,13 +218,13 @@ def start_run(*, actor, profile_slug: str) -> CrawlRun:
 
     options = profile.options or {}
     command = [
-        sys.executable,
+        _python_executable(),
         str(Path(settings.BASE_DIR) / "manage.py"),
         "crawl_luma",
         "--crawl-run-id",
         str(run.pk),
     ]
-    for option in ("max_depth", "max_pages", "city", "only", "dry_run"):
+    for option in ("max_depth", "max_pages", "city", "only", "dry_run", "request_budget", "delay", "scope", "online_event_rule"):
         if option in options:
             if option == "dry_run":
                 if options[option]:
@@ -224,20 +234,25 @@ def start_run(*, actor, profile_slug: str) -> CrawlRun:
     environment = os.environ.copy()
     environment["SCRAPY_SETTINGS_MODULE"] = "crawler.settings"
 
+    log_dir = Path(settings.BASE_DIR) / "logs"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    log_file = open(log_dir / f"crawl_run_{run.pk}.log", "a", encoding="utf-8")
     try:
         process = subprocess.Popen(
             command,
             cwd=str(settings.BASE_DIR),
             env=environment,
             stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            stdout=log_file,
+            stderr=subprocess.STDOUT,
             close_fds=True,
             **process_launch_options(),
         )
     except OSError as exc:
         finish_run(run_id=run.pk, status=CrawlRun.STATUS_FAILED, message="The crawler process could not start.")
         raise ValidationError("The crawler process could not be started.") from exc
+    finally:
+        log_file.close()
 
     CrawlRun.objects.filter(pk=run.pk, active_slot=1).update(
         process_id=process.pid,
@@ -352,6 +367,18 @@ def finish_run(*, run_id: int, status: str, message: str = "Run finished.") -> C
             control.save(update_fields=["state", "pause_reason", "updated_at"])
     if run.finished_at and not run.report_sent_at:
         send_run_report(run)
+    if status == CrawlRun.STATUS_FAILED:
+        audit("crawler.run_failed", target=run, metadata={"reason": (message or "")[:120]})
+        try:
+            from lumacrawl.alerts import KIND_RUN_FAILED, send_alert
+            send_alert(
+                kind=KIND_RUN_FAILED,
+                title=f"Crawl run #{run.pk} failed",
+                message=message or "Crawl run failed.",
+                metadata={"run_id": run.pk, "profile": run.profile.slug if run.profile else None},
+            )
+        except Exception:
+            pass
     return run
 
 
@@ -374,7 +401,7 @@ def send_run_report(run: CrawlRun) -> None:
             CrawlRun.objects.filter(pk=run.pk, report_sent_at__isnull=True).update(report_sent_at=timezone.now())
 
 
-def update_run_stats(run_id: int, *, pages_fetched=0, events_new=0, events_changed=0, hosts_discovered=0):
+def update_run_stats(run_id: int, *, pages_fetched=0, events_new=0, events_changed=0, events_cancelled=0, hosts_discovered=0):
     run = CrawlRun.objects.filter(pk=run_id, active_slot=1).only("stats").first()
     if not run:
         return
@@ -383,6 +410,7 @@ def update_run_stats(run_id: int, *, pages_fetched=0, events_new=0, events_chang
         "pages_fetched": pages_fetched,
         "events_new": events_new,
         "events_changed": events_changed,
+        "events_cancelled": events_cancelled,
         "hosts_discovered": hosts_discovered,
     })
     CrawlRun.objects.filter(pk=run_id, active_slot=1).update(
