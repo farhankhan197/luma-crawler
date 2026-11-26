@@ -233,6 +233,7 @@ def start_run(*, actor, profile_slug: str) -> CrawlRun:
                 command.extend([f"--{option.replace('_', '-')}", str(options[option])])
     environment = os.environ.copy()
     environment["SCRAPY_SETTINGS_MODULE"] = "crawler.settings"
+    environment["PYTHONUNBUFFERED"] = "1"
 
     log_dir = Path(settings.BASE_DIR) / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
@@ -401,7 +402,7 @@ def send_run_report(run: CrawlRun) -> None:
             CrawlRun.objects.filter(pk=run.pk, report_sent_at__isnull=True).update(report_sent_at=timezone.now())
 
 
-def update_run_stats(run_id: int, *, pages_fetched=0, events_new=0, events_changed=0, events_cancelled=0, hosts_discovered=0):
+def update_run_stats(run_id: int, *, pages_fetched=0, events_new=0, events_changed=0, events_cancelled=0, hosts_discovered=0, items_truncated=0, items_dropped=0):
     run = CrawlRun.objects.filter(pk=run_id, active_slot=1).only("stats").first()
     if not run:
         return
@@ -412,6 +413,8 @@ def update_run_stats(run_id: int, *, pages_fetched=0, events_new=0, events_chang
         "events_changed": events_changed,
         "events_cancelled": events_cancelled,
         "hosts_discovered": hosts_discovered,
+        "items_truncated": items_truncated,
+        "items_dropped": items_dropped,
     })
     CrawlRun.objects.filter(pk=run_id, active_slot=1).update(
         stats=stats, heartbeat_at=timezone.now()

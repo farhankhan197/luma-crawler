@@ -20,11 +20,15 @@ from scrapy.exceptions import DropItem
 logger = logging.getLogger(__name__)
 
 
-def _truncate_for_model(model_cls, values: dict) -> dict:
-    """Safely truncate string values to each Django field's max_length for PostgreSQL."""
+IDENTITY_FIELDS = {"luma_id", "slug", "url", "cover_url", "avatar_url", "website", "content_hash"}
+
+
+def _sanitize_for_model(model_cls, values: dict) -> tuple[dict, int]:
+    """Truncate descriptive string fields; drop and log (never trim) IDs, URLs, and slugs."""
     from django.db import models as dj_models
 
     cleaned = {}
+    truncated_count = 0
     for key, val in values.items():
         if isinstance(val, str):
             try:
@@ -34,9 +38,16 @@ def _truncate_for_model(model_cls, values: dict) -> dict:
             if field is not None and isinstance(field, (dj_models.CharField, dj_models.URLField, dj_models.SlugField)):
                 max_len = getattr(field, "max_length", None)
                 if max_len and len(val) > max_len:
+                    if key in IDENTITY_FIELDS:
+                        logger.warning(
+                            "%s: dropping item because identity field %s length %d exceeds max_length %d",
+                            model_cls.__name__, key, len(val), max_len,
+                        )
+                        raise DropItem(f"{model_cls.__name__} overlong {key} ({len(val)} > {max_len})")
                     val = val[:max_len]
+                    truncated_count += 1
         cleaned[key] = val
-    return cleaned
+    return cleaned, truncated_count
 
 
 # ---------------------------------------------------------------------------
@@ -51,9 +62,18 @@ class HostPipeline:
         if not isinstance(item, HostItem):
             return item
         try:
-            return self._save_host(dict(item))
+            saved = self._save_host(dict(item))
+            if spider is not None and saved.get("_truncated") and hasattr(spider, "_truncated_items"):
+                spider._truncated_items += 1
+            return saved
+        except DropItem:
+            if spider is not None and hasattr(spider, "_dropped_items"):
+                spider._dropped_items += 1
+            raise
         except DataError as exc:
             logger.warning("HostPipeline: dropping item due to DataError (%s): %s", item.get("luma_id"), exc)
+            if spider is not None and hasattr(spider, "_dropped_items"):
+                spider._dropped_items += 1
             raise DropItem(f"Host {item.get('luma_id')} DataError: {exc}") from exc
 
     @staticmethod
@@ -76,27 +96,31 @@ class HostPipeline:
                 return data
             raw_json = data.get("raw_json", {}) or {}
             is_restricted = bool(existing and existing.is_restricted) or (raw_json.get("access_level") == "member-only")
+            host_defaults, trunc = _sanitize_for_model(Host, {
+                "luma_id": luma_id,
+                "kind": data.get("kind", "user"),
+                "slug": data.get("slug", ""),
+                "name": data.get("name", ""),
+                "bio": data.get("bio", ""),
+                "avatar_url": data.get("avatar_url", ""),
+                "website": data.get("website", ""),
+                "social_links": data.get("social_links", {}),
+                "timezone": data.get("timezone") or "",
+                "is_verified": data.get("is_verified"),
+                "joined_at": data.get("joined_at"),
+                "event_hosted_count": data.get("event_hosted_count"),
+                "event_attended_count": data.get("event_attended_count"),
+                "event_together_count": data.get("event_together_count"),
+                "raw_json": raw_json,
+                "is_restricted": is_restricted,
+                "last_crawled_at": now,
+            })
+            clean_luma_id = host_defaults.pop("luma_id")
             host, created = Host.objects.update_or_create(
-                luma_id=luma_id[:100],
-                defaults=_truncate_for_model(Host, {
-                    "kind": data.get("kind", "user"),
-                    "slug": data.get("slug", ""),
-                    "name": data.get("name", ""),
-                    "bio": data.get("bio", ""),
-                    "avatar_url": data.get("avatar_url", ""),
-                    "website": data.get("website", ""),
-                    "social_links": data.get("social_links", {}),
-                    "timezone": data.get("timezone") or "",
-                    "is_verified": data.get("is_verified"),
-                    "joined_at": data.get("joined_at"),
-                    "event_hosted_count": data.get("event_hosted_count"),
-                    "event_attended_count": data.get("event_attended_count"),
-                    "event_together_count": data.get("event_together_count"),
-                    "raw_json": raw_json,
-                    "is_restricted": is_restricted,
-                    "last_crawled_at": now,
-                }),
+                luma_id=clean_luma_id,
+                defaults=host_defaults,
             )
+            data["_truncated"] = bool(trunc)
             if created:
                 host.first_seen_at = now
                 host.save(update_fields=["first_seen_at"])
@@ -146,9 +170,17 @@ class EventPipeline:
             raise DropItem(f"Event {data.get('luma_id')} outside scope {scope}")
         try:
             saved = self._save_event(data)
+        except DropItem as exc:
+            if spider is not None and hasattr(spider, "_dropped_items"):
+                spider._dropped_items += 1
+            raise
         except DataError as exc:
             logger.warning("EventPipeline: dropping event %s due to DataError: %s", data.get("luma_id"), exc)
+            if spider is not None and hasattr(spider, "_dropped_items"):
+                spider._dropped_items += 1
             raise DropItem(f"Event {data.get('luma_id')} DataError: {exc}") from exc
+        if spider is not None and saved.get("_truncated") and hasattr(spider, "_truncated_items"):
+            spider._truncated_items += 1
         if spider is not None and hasattr(spider, "_new_events"):
             luma_id = saved.get("luma_id")
             if saved.get("_created"):
@@ -227,8 +259,11 @@ class EventPipeline:
         old_hash = existing.content_hash if existing else None
         discovered_via = data.get("discovered_via") or ""
 
-        calendar = cls._resolve_calendar(data, now)
-        defaults = cls._event_defaults(data, partial, existing, calendar, now)
+        calendar, cal_trunc = cls._resolve_calendar(data, now)
+        defaults, ev_trunc = cls._event_defaults(data, partial, existing, calendar, now)
+        # Validate identity luma_id without trimming
+        _sanitize_for_model(Event, {"luma_id": luma_id})
+        data["_truncated"] = bool(cal_trunc or ev_trunc)
 
         with transaction.atomic():
             event, created = Event.objects.update_or_create(
@@ -309,7 +344,7 @@ class EventPipeline:
             "is_backfilled": bool(data.get("is_backfilled")) or bool(getattr(existing, "is_backfilled", False)),
             "last_seen_at": now,
         }
-        return _truncate_for_model(Event, defaults)
+        return _sanitize_for_model(Event, defaults)
 
     @staticmethod
     def _content_hash(data, partial, existing):
@@ -322,30 +357,50 @@ class EventPipeline:
 
     @classmethod
     def _resolve_calendar(cls, data, now):
-        from lumacrawl.models import Host
+        from lumacrawl.models import CrawlTarget, Host
+        from crawler.urls import host_sweep_api_url
 
         calendar_data = data.get("calendar") if isinstance(data.get("calendar"), dict) else None
         luma_id = data.get("calendar_luma_id") or (calendar_data or {}).get("api_id")
         if not luma_id:
-            return None
+            return None, 0
 
         existing = Host.objects.filter(luma_id=luma_id).first()
         if existing and (existing.excluded or existing.opted_out):
-            return existing
+            return existing, 0
 
-        calendar, _ = Host.objects.update_or_create(
-            luma_id=str(luma_id)[:100],
-            defaults=_truncate_for_model(Host, {
-                "kind": Host.KIND_CALENDAR,
-                "slug": (calendar_data or {}).get("slug") or "",
-                "name": (calendar_data or {}).get("name") or "",
-                "bio": (calendar_data or {}).get("description_short") or "",
-                "avatar_url": (calendar_data or {}).get("avatar_url") or "",
-                "timezone": (calendar_data or {}).get("timezone") or "",
-                "raw_json": calendar_data or {},
-            }),
+        cal_defaults, cal_trunc = _sanitize_for_model(Host, {
+            "luma_id": str(luma_id),
+            "kind": Host.KIND_CALENDAR,
+            "slug": (calendar_data or {}).get("slug") or "",
+            "name": (calendar_data or {}).get("name") or "",
+            "bio": (calendar_data or {}).get("description_short") or "",
+            "avatar_url": (calendar_data or {}).get("avatar_url") or "",
+            "timezone": (calendar_data or {}).get("timezone") or "",
+            "raw_json": calendar_data or {},
+        })
+        clean_cal_id = cal_defaults.pop("luma_id")
+        calendar, cal_created = Host.objects.update_or_create(
+            luma_id=clean_cal_id,
+            defaults=cal_defaults,
         )
-        return calendar
+        if cal_created:
+            cal_name = (calendar.name or "").strip().lower()
+            is_personal = bool((calendar_data or {}).get("personal_user_api_id")) or cal_name == "personal"
+            if not is_personal and not (calendar.excluded or calendar.opted_out or calendar.is_restricted):
+                if not CrawlTarget.objects.filter(kind=CrawlTarget.KIND_CALENDAR_HISTORY, luma_id=calendar.luma_id).exists():
+                    CrawlTarget.objects.get_or_create(
+                        url=host_sweep_api_url("calendar", calendar.luma_id, "past", limit=20),
+                        defaults={
+                            "kind": CrawlTarget.KIND_CALENDAR_HISTORY,
+                            "source": CrawlTarget.SOURCE_DISCOVERED,
+                            "luma_id": calendar.luma_id,
+                            "country": "IN",
+                            "status": CrawlTarget.STATUS_PENDING,
+                            "priority": -10,
+                        },
+                    )
+        return calendar, cal_trunc
 
     @classmethod
     def _upsert_host_links(cls, event, host_refs, now):
@@ -367,24 +422,27 @@ class EventPipeline:
                 host = existing_host
                 created = False
             else:
+                h_defaults, _ = _sanitize_for_model(Host, {
+                    "luma_id": str(host_luma_id),
+                    "kind": host_ref.get("kind", "user"),
+                    "slug": host_ref.get("slug", ""),
+                    "name": host_ref.get("name", ""),
+                    "bio": host_ref.get("bio", ""),
+                    "avatar_url": host_ref.get("avatar_url", ""),
+                    "website": host_ref.get("website", ""),
+                    "social_links": host_ref.get("social_links", {}),
+                    "timezone": host_ref.get("timezone", ""),
+                    "is_verified": host_ref.get("is_verified"),
+                    "joined_at": host_ref.get("joined_at"),
+                    "event_hosted_count": host_ref.get("event_hosted_count"),
+                    "event_attended_count": host_ref.get("event_attended_count"),
+                    "event_together_count": host_ref.get("event_together_count"),
+                    "raw_json": host_ref.get("raw_json", {}),
+                })
+                clean_hid = h_defaults.pop("luma_id")
                 host, created = Host.objects.update_or_create(
-                    luma_id=str(host_luma_id)[:100],
-                    defaults=_truncate_for_model(Host, {
-                        "kind": host_ref.get("kind", "user"),
-                        "slug": host_ref.get("slug", ""),
-                        "name": host_ref.get("name", ""),
-                        "bio": host_ref.get("bio", ""),
-                        "avatar_url": host_ref.get("avatar_url", ""),
-                        "website": host_ref.get("website", ""),
-                        "social_links": host_ref.get("social_links", {}),
-                        "timezone": host_ref.get("timezone", ""),
-                        "is_verified": host_ref.get("is_verified"),
-                        "joined_at": host_ref.get("joined_at"),
-                        "event_hosted_count": host_ref.get("event_hosted_count"),
-                        "event_attended_count": host_ref.get("event_attended_count"),
-                        "event_together_count": host_ref.get("event_together_count"),
-                        "raw_json": host_ref.get("raw_json", {}),
-                    }),
+                    luma_id=clean_hid,
+                    defaults=h_defaults,
                 )
             if created and not host.first_seen_at:
                 host.first_seen_at = now
@@ -426,9 +484,18 @@ class FrontierPipeline:
         if not isinstance(item, FrontierItem):
             return item
         try:
-            return self._save_target(dict(item))
+            saved = self._save_target(dict(item))
+            if spider is not None and saved.get("_truncated") and hasattr(spider, "_truncated_items"):
+                spider._truncated_items += 1
+            return saved
+        except DropItem:
+            if spider is not None and hasattr(spider, "_dropped_items"):
+                spider._dropped_items += 1
+            raise
         except DataError as exc:
             logger.warning("FrontierPipeline: dropping target due to DataError (%s): %s", item.get("url"), exc)
+            if spider is not None and hasattr(spider, "_dropped_items"):
+                spider._dropped_items += 1
             raise DropItem(f"FrontierItem {item.get('url')} DataError: {exc}") from exc
 
     @staticmethod
@@ -466,21 +533,25 @@ class FrontierPipeline:
         with transaction.atomic():
             if existing is not None:
                 target, created = existing, False
+                t_trunc = 0
             else:
+                t_defaults, t_trunc = _sanitize_for_model(CrawlTarget, {
+                    "url": url,
+                    "kind": kind,
+                    "source": CrawlTarget.SOURCE_SEED if kind in {"seed", "city", "category"} else CrawlTarget.SOURCE_DISCOVERED,
+                    "luma_id": luma_id,
+                    "country": normalize_country(data.get("country") or ""),
+                    "status": CrawlTarget.STATUS_PENDING,
+                    "priority": data.get("priority", 0),
+                    "depth": data.get("depth", 0),
+                    "cursor": data.get("cursor", "") or "",
+                    "cursor_resets": data.get("cursor_resets", 0) or 0,
+                    "discovered_from": discovered_from,
+                })
+                clean_url = t_defaults.pop("url")
                 target, created = CrawlTarget.objects.get_or_create(
-                    url=url[:2000],
-                    defaults=_truncate_for_model(CrawlTarget, {
-                        "kind": kind,
-                        "source": CrawlTarget.SOURCE_SEED if kind in {"seed", "city", "category"} else CrawlTarget.SOURCE_DISCOVERED,
-                        "luma_id": luma_id,
-                        "country": normalize_country(data.get("country") or ""),
-                        "status": CrawlTarget.STATUS_PENDING,
-                        "priority": data.get("priority", 0),
-                        "depth": data.get("depth", 0),
-                        "cursor": data.get("cursor", "") or "",
-                        "cursor_resets": data.get("cursor_resets", 0) or 0,
-                        "discovered_from": discovered_from,
-                    }),
+                    url=clean_url,
+                    defaults=t_defaults,
                 )
         # Refresh country metadata on targets that were seeded before the
         # India-only filter was added, without resetting their crawl status.
@@ -506,7 +577,9 @@ class FrontierPipeline:
                 next_attempt_at=None,
                 attempts=0,
             )
+        u_trunc = 0
         if updates:
-            updates = _truncate_for_model(CrawlTarget, updates)
+            updates, u_trunc = _sanitize_for_model(CrawlTarget, updates)
             CrawlTarget.objects.filter(pk=target.pk).update(**updates)
+        data["_truncated"] = bool(t_trunc or u_trunc)
         return data

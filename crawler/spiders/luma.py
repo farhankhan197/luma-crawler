@@ -94,6 +94,8 @@ class LumaSpider(scrapy.Spider):
         self._changed_events = 0
         self._cancelled_events = 0
         self._new_hosts = 0
+        self._truncated_items = 0
+        self._dropped_items = 0
         self._pipeline_counting = False
         self._seen_new_event_ids = set()
         self._seen_updated_event_ids = set()
@@ -107,11 +109,14 @@ class LumaSpider(scrapy.Spider):
         self._pages_per_profile = collections.Counter()
 
     def _touch_heartbeat(self):
-        """Update run heartbeat in real-time on every request."""
+        """Update run heartbeat in real-time on every request, flushing stats every 10 pages."""
         if self.crawl_run_id:
             from django.utils import timezone
             from lumacrawl.models import CrawlRun
-            CrawlRun.objects.filter(pk=self.crawl_run_id, active_slot=1).update(heartbeat_at=timezone.now())
+            if self._pages_fetched and self._pages_fetched % 10 == 0:
+                self._finish_crawl_run()
+            else:
+                CrawlRun.objects.filter(pk=self.crawl_run_id, active_slot=1).update(heartbeat_at=timezone.now())
 
     @classmethod
     def from_crawler(cls, crawler, *args, **kwargs):
@@ -1525,6 +1530,7 @@ class LumaSpider(scrapy.Spider):
                 self.crawl_run_id, pages_fetched=self._pages_fetched,
                 events_new=self._new_events, events_changed=self._changed_events,
                 events_cancelled=self._cancelled_events, hosts_discovered=self._new_hosts,
+                items_truncated=self._truncated_items, items_dropped=self._dropped_items,
             )
         except Exception as exc:
             logger.error("Could not finish CrawlRun: %s", exc)

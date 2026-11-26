@@ -114,32 +114,55 @@ class TestHostPipeline:
         self._save_host(data)
         assert Host.objects.filter(luma_id="usr-h2").count() == 1
 
-    def test_truncates_overlong_scraped_strings(self):
+    def test_truncates_descriptive_fields_and_drops_overlong_identity_fields(self):
+        from scrapy.exceptions import DropItem
         from crawler.items import EventItem, HostItem
         from crawler.pipelines import EventPipeline, HostPipeline
+        from lumacrawl.models import CrawlTarget
         from types import SimpleNamespace
 
-        spider = SimpleNamespace(scope="ALL", online_event_rule="strict")
-        h_item = HostItem(luma_id="usr-long", kind="user", slug="s" * 400, name="N" * 700, raw_json={})
+        spider = SimpleNamespace(scope="ALL", online_event_rule="strict", _truncated_items=0, _dropped_items=0)
+        # Descriptive field (name) truncated; valid slug/luma_id preserved
+        h_item = HostItem(luma_id="usr-long", kind="user", slug="valid-slug", name="N" * 700, raw_json={})
         HostPipeline().process_item(h_item, spider)
         host = Host.objects.get(luma_id="usr-long")
-        assert len(host.slug) == 255
         assert len(host.name) == 500
+        assert host.slug == "valid-slug"
+        assert spider._truncated_items == 1
 
+        # Overlong slug / URL / luma_id must be dropped (never trimmed)
+        with pytest.raises(DropItem, match="overlong slug"):
+            HostPipeline().process_item(HostItem(luma_id="usr-bad-slug", kind="user", slug="s" * 400, name="Ok", raw_json={}), spider)
+        assert not Host.objects.filter(luma_id="usr-bad-slug").exists()
+        assert spider._dropped_items == 1
+
+        # Descriptive fields on Event truncated; valid URL/slug preserved; new org calendar auto-queued
         e_item = EventItem(
             luma_id="evt-long",
             name="E" * 1500,
-            slug="sl" * 300,
+            slug="valid-event-slug",
             city="C" * 400,
             url="https://lu.ma/evt-long",
             country="IN",
+            calendar_luma_id="cal-new-org",
+            calendar={"api_id": "cal-new-org", "name": "New Org Calendar", "slug": "new-org"},
             raw_json={"id": "evt-long"},
         )
         EventPipeline().process_item(e_item, spider)
         ev = Event.objects.get(luma_id="evt-long")
         assert len(ev.name) == 1000
-        assert len(ev.slug) == 500
         assert len(ev.city) == 255
+        assert spider._truncated_items == 2
+        assert CrawlTarget.objects.filter(kind=CrawlTarget.KIND_CALENDAR_HISTORY, luma_id="cal-new-org", status=CrawlTarget.STATUS_PENDING).exists()
+
+        # Overlong Event URL must be dropped (never trimmed)
+        with pytest.raises(DropItem, match="overlong url"):
+            EventPipeline().process_item(
+                EventItem(luma_id="evt-bad-url", name="Ok", url="https://lu.ma/" + "x" * 2000, country="IN", raw_json={}),
+                spider,
+            )
+        assert not Event.objects.filter(luma_id="evt-bad-url").exists()
+        assert spider._dropped_items == 2
 
     def test_pipeline_catches_data_error_as_drop_item(self, monkeypatch):
         from django.db import DataError
@@ -148,7 +171,7 @@ class TestHostPipeline:
         from crawler.pipelines import EventPipeline, HostPipeline, FrontierPipeline
         from types import SimpleNamespace
 
-        spider = SimpleNamespace(scope="ALL", online_event_rule="strict")
+        spider = SimpleNamespace(scope="ALL", online_event_rule="strict", _truncated_items=0, _dropped_items=0)
         monkeypatch.setattr(EventPipeline, "_save_event", staticmethod(lambda d: (_ for _ in ()).throw(DataError("too long"))))
         with pytest.raises(DropItem, match="DataError"):
             EventPipeline().process_item(EventItem(luma_id="evt-err", country="IN"), spider)
@@ -160,4 +183,5 @@ class TestHostPipeline:
         monkeypatch.setattr(FrontierPipeline, "_save_target", staticmethod(lambda d: (_ for _ in ()).throw(DataError("too long"))))
         with pytest.raises(DropItem, match="DataError"):
             FrontierPipeline().process_item(FrontierItem(url="https://lu.ma/err"), spider)
+        assert spider._dropped_items == 3
 

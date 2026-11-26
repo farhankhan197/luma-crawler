@@ -94,7 +94,7 @@ tests/test_spec003_run_control.py::RunLifecycleTests::test_crawl_command_attache
 tests/test_spec003_run_control.py::RunLifecycleTests::test_crawl_luma_start_recovers_interrupted_run_and_orphaned_targets
 tests/test_spec003_run_control.py::RunLifecycleTests::test_failed_process_launch_releases_database_slot
 tests/test_spec003_run_control.py::RunLifecycleTests::test_scheduler_marks_dead_stale_run_failed
-  C:\Users\farha\code\luma_crawler\lumacrawl\run_control.py:393: RemovedInDjango2028Warning: The 'fail_silently' argument is deprecated. See 'Migrating email to mailers' in Django's documentation for recommended replacements.
+  C:\Users\farha\code\luma_crawler\lumacrawl\run_control.py:394: RemovedInDjango2028Warning: The 'fail_silently' argument is deprecated. See 'Migrating email to mailers' in Django's documentation for recommended replacements.
     sent = send_mail(
 
 tests/test_spec003_run_control.py::RunLifecycleTests::test_failed_process_launch_releases_database_slot
@@ -112,7 +112,7 @@ tests/test_spec003_run_control.py::BlockPauseTests::test_repeated_block_persists
     if method() is not None:
 
 tests/test_spec003_run_control.py::BlockPauseTests::test_repeated_block_persists_pause_and_emails_admin
-  C:\Users\farha\code\luma_crawler\lumacrawl\run_control.py:320: RemovedInDjango2028Warning: The 'fail_silently' argument is deprecated. See 'Migrating email to mailers' in Django's documentation for recommended replacements.
+  C:\Users\farha\code\luma_crawler\lumacrawl\run_control.py:321: RemovedInDjango2028Warning: The 'fail_silently' argument is deprecated. See 'Migrating email to mailers' in Django's documentation for recommended replacements.
     send_mail(
 
 tests/test_spec006_expiry_legacy.py::test_daily_digest_and_immediate_notifications
@@ -124,4 +124,4 @@ tests/test_spec006_expiry_legacy.py::test_daily_digest_and_immediate_notificatio
     send_mail(
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-====================== 497 passed, 18 warnings in 29.97s ======================
+================= 497 passed, 18 warnings in 78.79s (0:01:18) =================

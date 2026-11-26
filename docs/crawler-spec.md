@@ -40,7 +40,7 @@ Scrapy does the fetching and scheduling, Django owns storage and the crawl front
 | Web / ORM | Django 5.x | Models, admin, management commands, REST read API (optional) |
 | Crawler | Scrapy 2.11+ | Spider, middlewares, pipelines, AutoThrottle |
 | HTML parsing | BeautifulSoup4 + lxml | Extract `<script id="__NEXT_DATA__">` JSON |
-| Database | PostgreSQL 15+ (SQLite allowed for dev) | `JSONField` for raw payloads |
+| Database | PostgreSQL 18 (SQLite allowed for dev) | `JSONField` for raw payloads |
 | Integration | `scrapy` runs inside Django via `django.setup()` in the Scrapy settings module | Pipelines write with the ORM |
 | Concurrency note | ORM calls in pipelines wrapped with `sync_to_async` or run in `deferToThread` | Avoids `SynchronousOnlyOperation` under Twisted |
 | Config | `django-environ` and a `.env` file | Contact email, proxy file path, limits |

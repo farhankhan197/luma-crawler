@@ -135,11 +135,16 @@ class Command(BaseCommand):
             command.extend(["-a", f"online_event_rule={online_event_rule}"])
         environment = os.environ.copy()
         environment["SCRAPY_SETTINGS_MODULE"] = "crawler.settings"
+        environment["PYTHONUNBUFFERED"] = "1"
+
+        run_kwargs = {"cwd": str(self._get_project_root()), "env": environment, "stdin": subprocess.DEVNULL}
+        if os.name == "nt":
+            run_kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
 
         final_status = CrawlRun.STATUS_COMPLETED
         failure = None
         try:
-            result = subprocess.run(command, cwd=str(self._get_project_root()), env=environment)
+            result = subprocess.run(command, **run_kwargs)
             if result.returncode != 0:
                 final_status = CrawlRun.STATUS_FAILED
                 failure = f"Scrapy exited with code {result.returncode}."
@@ -233,7 +238,7 @@ class Command(BaseCommand):
                     scope=scope,
                     online_event_rule=online_event_rule,
                     heartbeat_at=timezone.now(),
-                    stats={"pages_fetched": 0, "events_new": 0, "events_changed": 0, "events_cancelled": 0, "hosts_discovered": 0, "blocks_hit": 0},
+                    stats={"pages_fetched": 0, "events_new": 0, "events_changed": 0, "events_cancelled": 0, "hosts_discovered": 0, "blocks_hit": 0, "items_truncated": 0, "items_dropped": 0},
                     events=["Started from the management command."],
                 )
         except IntegrityError as exc:

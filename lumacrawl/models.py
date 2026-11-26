@@ -655,7 +655,8 @@ class CrawlRun(models.Model):
             f"finished as {self.get_status_display()}. Pages: {stats.get('pages_fetched', 0)}; "
             f"new events: {stats.get('events_new', 0)}; updated events: {stats.get('events_changed', 0)}; "
             f"cancelled events: {stats.get('events_cancelled', 0)}; "
-            f"hosts discovered: {stats.get('hosts_discovered', 0)}."
+            f"hosts discovered: {stats.get('hosts_discovered', 0)}; "
+            f"truncated: {stats.get('items_truncated', 0)}; dropped: {stats.get('items_dropped', 0)}."
         )
 
 
