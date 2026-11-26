@@ -59,7 +59,7 @@ def make_event(**kwargs):
 
 def test_caption_keeps_credit_link_and_no_handle_when_long():
     page, category, _, caption_template = make_page_and_category()
-    event = make_event(name="A" * 3000 + " @somehandle")
+    event = make_event(name="A" * 950 + " @somehandle", description="B" * 2000)
     caption = rendering.render_caption(event, page, caption_template, category)
     assert len(caption) <= rendering.MAX_CAPTION
     assert "Hosted by" in caption

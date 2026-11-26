@@ -94,6 +94,9 @@ class LumaSpider(scrapy.Spider):
         self._changed_events = 0
         self._cancelled_events = 0
         self._new_hosts = 0
+        self._pipeline_counting = False
+        self._seen_new_event_ids = set()
+        self._seen_updated_event_ids = set()
         self._control_poll_scheduled = False
         self._upcoming_yielded = False
         self._upcoming_seen_ids = {}
@@ -812,13 +815,15 @@ class LumaSpider(scrapy.Spider):
             item["discovered_via"] = self._discovered_via_for_target(response.meta.get("target_id"))
         yield item
         if existing_event is None:
-            self._new_events += 1
+            if not self._pipeline_counting:
+                self._new_events += 1
         elif _is_event_cancelled_payload(data.get("raw_json", {})):
             if not existing_event.is_removed:
                 Event.objects.filter(pk=existing_event.pk).update(is_removed=True)
                 self._cancelled_events += 1
         elif previous_hash != Event.compute_hash(data.get("raw_json", {})):
-            self._changed_events += 1
+            if not self._pipeline_counting:
+                self._changed_events += 1
 
         if response.meta.get("upcoming_mode"):
             return
@@ -967,13 +972,15 @@ class LumaSpider(scrapy.Spider):
                     self._upcoming_seen_ids.setdefault(api_id, set()).add(ev_id)
                 existing_ev = Event.objects.filter(luma_id=ev_id).only("id", "content_hash", "is_removed").first() if ev_id else None
                 if existing_ev is None:
-                    self._new_events += 1
+                    if not self._pipeline_counting:
+                        self._new_events += 1
                 elif _is_event_cancelled_payload(event.get("raw_json", {})):
                     if not existing_ev.is_removed:
                         Event.objects.filter(pk=existing_ev.pk).update(is_removed=True)
                         self._cancelled_events += 1
                 elif existing_ev.content_hash != Event.compute_hash(event.get("raw_json", {})):
-                    self._changed_events += 1
+                    if not self._pipeline_counting:
+                        self._changed_events += 1
                 yield item
                 if existing_ev is None and event.get("is_partial") and event.get("url"):
                     if not self.request_budget or self._requests_issued < self.request_budget:
@@ -987,7 +994,12 @@ class LumaSpider(scrapy.Spider):
                             meta={"upcoming_mode": True, "depth": depth + 1},
                         )
             else:
-                self._new_events += 1
+                if not self._pipeline_counting:
+                    from lumacrawl.models import Event
+                    ev_id = event.get("luma_id")
+                    if ev_id and ev_id not in self._seen_new_event_ids and not Event.objects.filter(luma_id=ev_id).exists():
+                        self._seen_new_event_ids.add(ev_id)
+                        self._new_events += 1
                 yield item
                 yield from self._enqueue_swept_event_detail(event, source_url, depth)
                 yield from self._enqueue_event_relations(event, source_url, depth, is_backfilled=is_backfilled)

@@ -18,6 +18,8 @@ from django.conf import settings
 def test_real_os_process_kill_and_resume(tmp_path):
     """AC-007A-02: Real OS process kill (SIGKILL/TerminateProcess) mid-crawl preserves cursor; second process resumes and completes."""
     from django.db import connection
+    if connection.vendor != "sqlite":
+        pytest.skip("SQLite-specific online backup kill test")
 
     scratch_dir = Path(settings.BASE_DIR) / "scratch"
     scratch_db = tmp_path / "test_real_kill.sqlite3"

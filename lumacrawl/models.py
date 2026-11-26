@@ -240,7 +240,7 @@ class Event(models.Model):
 
     # Location
     location_type = models.CharField(max_length=50, blank=True)
-    venue_name = models.CharField(max_length=500, blank=True)
+    venue_name = models.TextField(blank=True)
     address = models.TextField(blank=True)
     city = models.CharField(max_length=255, blank=True, db_index=True)
     region = models.CharField(max_length=255, blank=True)
@@ -248,7 +248,7 @@ class Event(models.Model):
     lat = models.FloatField(null=True, blank=True)
     lng = models.FloatField(null=True, blank=True)
     geocoded_address = models.TextField(blank=True)
-    geocoded_venue_name = models.CharField(max_length=500, blank=True)
+    geocoded_venue_name = models.TextField(blank=True)
     geocoding_source = models.CharField(max_length=255, blank=True)
     geocoding_payload = models.JSONField(default=dict, blank=True)
     geocoded_at = models.DateTimeField(null=True, blank=True)

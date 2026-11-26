@@ -6,6 +6,7 @@ import logging
 import os
 import re
 import sqlite3
+import subprocess
 from datetime import datetime, timedelta
 
 from django.conf import settings
@@ -36,24 +37,72 @@ def compute_sha256(filepath: str) -> str:
     return h.hexdigest()
 
 
+CORE_BACKUP_TABLES = [
+    "accounts_instagrampage",
+    "accounts_pagemembership",
+    "accounts_auditlog",
+    "lumacrawl_event",
+    "lumacrawl_host",
+    "lumacrawl_eventhost",
+    "lumacrawl_post",
+    "lumacrawl_instagrampost",
+    "lumacrawl_crawltarget",
+    "lumacrawl_routingdecision",
+]
+
+
+def _is_postgres() -> bool:
+    return "postgresql" in settings.DATABASES["default"].get("ENGINE", "")
+
+
+def _pg_conn_env_and_flags(db_name_override: str = None):
+    cfg = settings.DATABASES["default"]
+    env = os.environ.copy()
+    if cfg.get("PASSWORD"):
+        env["PGPASSWORD"] = str(cfg["PASSWORD"])
+    flags = []
+    if cfg.get("HOST"):
+        flags.extend(["-h", str(cfg["HOST"])])
+    if cfg.get("PORT"):
+        flags.extend(["-p", str(cfg["PORT"])])
+    if cfg.get("USER"):
+        flags.extend(["-U", str(cfg["USER"])])
+    db_name = db_name_override or cfg.get("NAME")
+    return env, flags, str(db_name)
+
+
+def get_pg_table_counts(db_name_override: str = None) -> dict:
+    """Return dictionary of row counts for core tables in PostgreSQL."""
+    import psycopg2
+    cfg = settings.DATABASES["default"]
+    conn = psycopg2.connect(
+        dbname=db_name_override or cfg.get("NAME"),
+        user=cfg.get("USER") or None,
+        password=cfg.get("PASSWORD") or None,
+        host=cfg.get("HOST") or None,
+        port=cfg.get("PORT") or None,
+    )
+    counts = {}
+    try:
+        with conn.cursor() as cur:
+            for t in CORE_BACKUP_TABLES:
+                try:
+                    cur.execute(f'SELECT count(*) FROM "{t}"')
+                    counts[t] = cur.fetchone()[0]
+                except Exception:
+                    conn.rollback()
+                    counts[t] = 0
+    finally:
+        conn.close()
+    return counts
+
+
 def get_sqlite_table_counts(db_path: str) -> dict:
     """Return dictionary of row counts for core tables in a SQLite database."""
-    tables = [
-        "accounts_instagrampage",
-        "accounts_pagemembership",
-        "accounts_auditlog",
-        "lumacrawl_event",
-        "lumacrawl_host",
-        "lumacrawl_eventhost",
-        "lumacrawl_post",
-        "lumacrawl_instagrampost",
-        "lumacrawl_crawltarget",
-        "lumacrawl_routingdecision",
-    ]
     counts = {}
     con = sqlite3.connect(db_path)
     cur = con.cursor()
-    for t in tables:
+    for t in CORE_BACKUP_TABLES:
         try:
             cur.execute(f"SELECT count(*) FROM {t}")
             counts[t] = cur.fetchone()[0]
@@ -71,23 +120,36 @@ def create_database_backup(destination_dir: str = None, s3_upload: bool = False)
 
     try:
         os.makedirs(destination_dir, exist_ok=True)
-        backup_filename = f"luma_backup_{timestamp_str}.sqlite3"
+        is_pg = _is_postgres()
+        ext = "pgdump" if is_pg else "sqlite3"
+        backup_filename = f"luma_backup_{timestamp_str}.{ext}"
         backup_path = os.path.join(destination_dir, backup_filename)
         manifest_path = os.path.join(destination_dir, f"luma_backup_{timestamp_str}.manifest.json")
 
-        active_db_path = settings.DATABASES["default"].get("NAME")
-
-        # 1. Perform SQLite online backup
-        src_conn = sqlite3.connect(active_db_path)
-        dst_conn = sqlite3.connect(backup_path)
-        src_conn.backup(dst_conn)
-        dst_conn.close()
-        src_conn.close()
+        if is_pg:
+            env, flags, db_name = _pg_conn_env_and_flags()
+            subprocess.run(
+                ["pg_dump", "-Fc", "-f", backup_path, *flags, db_name],
+                env=env,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            counts = get_pg_table_counts()
+            db_engine = "postgresql"
+        else:
+            active_db_path = settings.DATABASES["default"].get("NAME")
+            src_conn = sqlite3.connect(active_db_path)
+            dst_conn = sqlite3.connect(backup_path)
+            src_conn.backup(dst_conn)
+            dst_conn.close()
+            src_conn.close()
+            counts = get_sqlite_table_counts(backup_path)
+            db_engine = "sqlite3"
 
         # 2. Compute checksum and counts
         sha256_hash = compute_sha256(backup_path)
         size_bytes = os.path.getsize(backup_path)
-        counts = get_sqlite_table_counts(backup_path)
 
         manifest = {
             "timestamp": now.isoformat(),
@@ -95,7 +157,7 @@ def create_database_backup(destination_dir: str = None, s3_upload: bool = False)
             "size_bytes": size_bytes,
             "sha256": sha256_hash,
             "row_counts": counts,
-            "db_engine": "sqlite3",
+            "db_engine": db_engine,
         }
 
         with open(manifest_path, "w", encoding="utf-8") as f:
@@ -140,7 +202,7 @@ def prune_backups(destination_dir: str = None, keep_daily: int = 14, keep_weekly
     cutoff_weekly = now - timedelta(weeks=keep_weekly)
 
     backup_files = []
-    pattern = re.compile(r"luma_backup_(\d{8}T\d{6}Z)\.sqlite3$")
+    pattern = re.compile(r"luma_backup_(\d{8}T\d{6}Z)\.(sqlite3|pgdump)$")
 
     for fname in os.listdir(destination_dir):
         m = pattern.match(fname)
@@ -174,7 +236,7 @@ def prune_backups(destination_dir: str = None, keep_daily: int = 14, keep_weekly
     for dt, fname in backup_files:
         if fname not in kept:
             fp = os.path.join(destination_dir, fname)
-            mfp = os.path.join(destination_dir, fname.replace(".sqlite3", ".manifest.json"))
+            mfp = os.path.join(destination_dir, re.sub(r"\.(sqlite3|pgdump)$", ".manifest.json", fname))
             try:
                 if os.path.exists(fp):
                     os.remove(fp)
@@ -188,9 +250,43 @@ def prune_backups(destination_dir: str = None, keep_daily: int = 14, keep_weekly
 
 
 def restore_database_backup(backup_filepath: str, target_db_path: str = None) -> dict:
-    """Restore a backup file into a target database path and verify row counts."""
+    """Restore a backup file into a target database (SQLite path or PostgreSQL db name) and verify row counts."""
     if not os.path.exists(backup_filepath):
         raise FileNotFoundError(f"Backup file not found: {backup_filepath}")
+
+    if backup_filepath.endswith(".pgdump"):
+        import psycopg2
+        cfg = settings.DATABASES["default"]
+        target_db = target_db_path or f"{cfg.get('NAME')}_restore_verify"
+        env, flags, _ = _pg_conn_env_and_flags(db_name_override=target_db)
+        admin_conn = psycopg2.connect(
+            dbname="postgres",
+            user=cfg.get("USER") or None,
+            password=cfg.get("PASSWORD") or None,
+            host=cfg.get("HOST") or None,
+            port=cfg.get("PORT") or None,
+        )
+        admin_conn.autocommit = True
+        try:
+            with admin_conn.cursor() as cur:
+                cur.execute(f'DROP DATABASE IF EXISTS "{target_db}"')
+                cur.execute(f'CREATE DATABASE "{target_db}"')
+        finally:
+            admin_conn.close()
+
+        subprocess.run(
+            ["pg_restore", "--no-owner", "--no-acl", "-d", target_db, *flags, backup_filepath],
+            env=env,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        counts = get_pg_table_counts(db_name_override=target_db)
+        return {
+            "success": True,
+            "restored_db": target_db,
+            "row_counts": counts,
+        }
 
     if target_db_path is None:
         target_db_path = os.path.abspath("scratch/scratch_restore.sqlite3")
@@ -221,9 +317,9 @@ def list_backups(destination_dir: str = None) -> list:
 
     backups = []
     for fname in os.listdir(destination_dir):
-        if fname.endswith(".sqlite3") and (fname.startswith("luma_backup_") or fname.startswith("luma_crawler_")):
+        if (fname.endswith(".sqlite3") or fname.endswith(".pgdump")) and (fname.startswith("luma_backup_") or fname.startswith("luma_crawler_")):
             fp = os.path.join(destination_dir, fname)
-            mfp = fp.replace(".sqlite3", ".manifest.json")
+            mfp = re.sub(r"\.(sqlite3|pgdump)$", ".manifest.json", fp)
             manifest_data = {}
             if os.path.exists(mfp):
                 try:

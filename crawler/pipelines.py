@@ -20,6 +20,25 @@ from scrapy.exceptions import DropItem
 logger = logging.getLogger(__name__)
 
 
+def _truncate_for_model(model_cls, values: dict) -> dict:
+    """Safely truncate string values to each Django field's max_length for PostgreSQL."""
+    from django.db import models as dj_models
+
+    cleaned = {}
+    for key, val in values.items():
+        if isinstance(val, str):
+            try:
+                field = model_cls._meta.get_field(key)
+            except Exception:
+                field = None
+            if field is not None and isinstance(field, (dj_models.CharField, dj_models.URLField, dj_models.SlugField)):
+                max_len = getattr(field, "max_length", None)
+                if max_len and len(val) > max_len:
+                    val = val[:max_len]
+        cleaned[key] = val
+    return cleaned
+
+
 # ---------------------------------------------------------------------------
 # HostPipeline
 # ---------------------------------------------------------------------------
@@ -27,10 +46,15 @@ class HostPipeline:
     """Upsert Host records from HostItem."""
 
     def process_item(self, item, spider):
+        from django.db import DataError
         from crawler.items import HostItem
         if not isinstance(item, HostItem):
             return item
-        return self._save_host(dict(item))
+        try:
+            return self._save_host(dict(item))
+        except DataError as exc:
+            logger.warning("HostPipeline: dropping item due to DataError (%s): %s", item.get("luma_id"), exc)
+            raise DropItem(f"Host {item.get('luma_id')} DataError: {exc}") from exc
 
     @staticmethod
     def _save_host(data: dict) -> dict:
@@ -53,8 +77,8 @@ class HostPipeline:
             raw_json = data.get("raw_json", {}) or {}
             is_restricted = bool(existing and existing.is_restricted) or (raw_json.get("access_level") == "member-only")
             host, created = Host.objects.update_or_create(
-                luma_id=luma_id,
-                defaults={
+                luma_id=luma_id[:100],
+                defaults=_truncate_for_model(Host, {
                     "kind": data.get("kind", "user"),
                     "slug": data.get("slug", ""),
                     "name": data.get("name", ""),
@@ -71,7 +95,7 @@ class HostPipeline:
                     "raw_json": raw_json,
                     "is_restricted": is_restricted,
                     "last_crawled_at": now,
-                },
+                }),
             )
             if created:
                 host.first_seen_at = now
@@ -104,7 +128,12 @@ class EventPipeline:
         "requires_approval",
     )
 
+    def open_spider(self, spider):
+        if spider is not None:
+            spider._pipeline_counting = True
+
     def process_item(self, item, spider):
+        from django.db import DataError
         from crawler.items import EventItem
         if not isinstance(item, EventItem):
             return item
@@ -115,7 +144,22 @@ class EventPipeline:
         if not self._is_event_in_scope(data, scope, online_event_rule):
             logger.info("EventPipeline: dropping out-of-scope event %s under scope=%s, online_rule=%s", data.get("luma_id"), scope, online_event_rule)
             raise DropItem(f"Event {data.get('luma_id')} outside scope {scope}")
-        return self._save_event(data)
+        try:
+            saved = self._save_event(data)
+        except DataError as exc:
+            logger.warning("EventPipeline: dropping event %s due to DataError: %s", data.get("luma_id"), exc)
+            raise DropItem(f"Event {data.get('luma_id')} DataError: {exc}") from exc
+        if spider is not None and hasattr(spider, "_new_events"):
+            luma_id = saved.get("luma_id")
+            if saved.get("_created"):
+                spider._new_events += 1
+            elif saved.get("_changed"):
+                seen = getattr(spider, "_seen_updated_event_ids", None)
+                if seen is None or luma_id not in seen:
+                    if seen is not None and luma_id:
+                        seen.add(luma_id)
+                    spider._changed_events += 1
+        return saved
 
     @classmethod
     def _is_event_in_scope(cls, data: dict, scope: str, online_event_rule: str = "strict") -> bool:
@@ -213,6 +257,8 @@ class EventPipeline:
         action = "created" if created else "updated"
         logger.debug("EventPipeline: %s Event %s", action, luma_id)
         data["_event_pk"] = event.pk
+        data["_created"] = created
+        data["_changed"] = bool(not created and old_hash is not None and old_hash != content_hash)
         return data
 
     @classmethod
@@ -263,7 +309,7 @@ class EventPipeline:
             "is_backfilled": bool(data.get("is_backfilled")) or bool(getattr(existing, "is_backfilled", False)),
             "last_seen_at": now,
         }
-        return defaults
+        return _truncate_for_model(Event, defaults)
 
     @staticmethod
     def _content_hash(data, partial, existing):
@@ -288,8 +334,8 @@ class EventPipeline:
             return existing
 
         calendar, _ = Host.objects.update_or_create(
-            luma_id=luma_id,
-            defaults={
+            luma_id=str(luma_id)[:100],
+            defaults=_truncate_for_model(Host, {
                 "kind": Host.KIND_CALENDAR,
                 "slug": (calendar_data or {}).get("slug") or "",
                 "name": (calendar_data or {}).get("name") or "",
@@ -297,7 +343,7 @@ class EventPipeline:
                 "avatar_url": (calendar_data or {}).get("avatar_url") or "",
                 "timezone": (calendar_data or {}).get("timezone") or "",
                 "raw_json": calendar_data or {},
-            },
+            }),
         )
         return calendar
 
@@ -322,8 +368,8 @@ class EventPipeline:
                 created = False
             else:
                 host, created = Host.objects.update_or_create(
-                    luma_id=host_luma_id,
-                    defaults={
+                    luma_id=str(host_luma_id)[:100],
+                    defaults=_truncate_for_model(Host, {
                         "kind": host_ref.get("kind", "user"),
                         "slug": host_ref.get("slug", ""),
                         "name": host_ref.get("name", ""),
@@ -338,7 +384,7 @@ class EventPipeline:
                         "event_attended_count": host_ref.get("event_attended_count"),
                         "event_together_count": host_ref.get("event_together_count"),
                         "raw_json": host_ref.get("raw_json", {}),
-                    },
+                    }),
                 )
             if created and not host.first_seen_at:
                 host.first_seen_at = now
@@ -375,13 +421,19 @@ class FrontierPipeline:
     """Write new CrawlTarget rows from FrontierItem."""
 
     def process_item(self, item, spider):
+        from django.db import DataError
         from crawler.items import FrontierItem
         if not isinstance(item, FrontierItem):
             return item
-        return self._save_target(dict(item))
+        try:
+            return self._save_target(dict(item))
+        except DataError as exc:
+            logger.warning("FrontierPipeline: dropping target due to DataError (%s): %s", item.get("url"), exc)
+            raise DropItem(f"FrontierItem {item.get('url')} DataError: {exc}") from exc
 
     @staticmethod
     def _save_target(data: dict) -> dict:
+        from django.db import transaction
         from crawler.urls import canonicalise
         from lumacrawl.models import CrawlTarget
 
@@ -411,24 +463,25 @@ class FrontierPipeline:
         existing = None
         if luma_id:
             existing = CrawlTarget.objects.filter(kind=kind, luma_id=luma_id).first()
-        if existing is not None:
-            target, created = existing, False
-        else:
-            target, created = CrawlTarget.objects.get_or_create(
-                url=url,
-                defaults={
-                    "kind": kind,
-                    "source": CrawlTarget.SOURCE_SEED if kind in {"seed", "city", "category"} else CrawlTarget.SOURCE_DISCOVERED,
-                    "luma_id": luma_id,
-                    "country": normalize_country(data.get("country") or ""),
-                    "status": CrawlTarget.STATUS_PENDING,
-                    "priority": data.get("priority", 0),
-                    "depth": data.get("depth", 0),
-                    "cursor": data.get("cursor", "") or "",
-                    "cursor_resets": data.get("cursor_resets", 0) or 0,
-                    "discovered_from": discovered_from,
-                },
-            )
+        with transaction.atomic():
+            if existing is not None:
+                target, created = existing, False
+            else:
+                target, created = CrawlTarget.objects.get_or_create(
+                    url=url[:2000],
+                    defaults=_truncate_for_model(CrawlTarget, {
+                        "kind": kind,
+                        "source": CrawlTarget.SOURCE_SEED if kind in {"seed", "city", "category"} else CrawlTarget.SOURCE_DISCOVERED,
+                        "luma_id": luma_id,
+                        "country": normalize_country(data.get("country") or ""),
+                        "status": CrawlTarget.STATUS_PENDING,
+                        "priority": data.get("priority", 0),
+                        "depth": data.get("depth", 0),
+                        "cursor": data.get("cursor", "") or "",
+                        "cursor_resets": data.get("cursor_resets", 0) or 0,
+                        "discovered_from": discovered_from,
+                    }),
+                )
         # Refresh country metadata on targets that were seeded before the
         # India-only filter was added, without resetting their crawl status.
         country = normalize_country(data.get("country", ""))
@@ -454,5 +507,6 @@ class FrontierPipeline:
                 attempts=0,
             )
         if updates:
+            updates = _truncate_for_model(CrawlTarget, updates)
             CrawlTarget.objects.filter(pk=target.pk).update(**updates)
         return data

@@ -182,3 +182,25 @@ def test_upcoming_sweep_counts_new_updated_and_cancelled():
     assert spider._changed_events == 1
     assert spider._cancelled_events == 1
     assert cancelled_ev.is_removed is True
+
+
+@pytest.mark.django_db
+def test_pipeline_counts_actual_inserts_only():
+    """EventPipeline increments spider._new_events only on actual DB inserts, not updates or duplicates."""
+    from crawler.items import EventItem
+    from crawler.pipelines import EventPipeline
+
+    spider = LumaSpider(scope="ALL")
+    pipeline = EventPipeline()
+    pipeline.open_spider(spider)
+
+    item1 = EventItem(luma_id="evt-pipe-1", name="Event 1", url="https://lu.ma/evt-pipe-1", country="IN", raw_json={"id": "evt-pipe-1", "v": 1})
+    item1_dup = EventItem(luma_id="evt-pipe-1", name="Event 1", url="https://lu.ma/evt-pipe-1", country="IN", raw_json={"id": "evt-pipe-1", "v": 1})
+    item1_upd = EventItem(luma_id="evt-pipe-1", name="Event 1 Updated", url="https://lu.ma/evt-pipe-1", country="IN", raw_json={"id": "evt-pipe-1", "v": 2})
+
+    pipeline.process_item(item1, spider)
+    pipeline.process_item(item1_dup, spider)
+    pipeline.process_item(item1_upd, spider)
+
+    assert spider._new_events == 1
+    assert spider._changed_events == 1
