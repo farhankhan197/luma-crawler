@@ -164,6 +164,17 @@ class TestHostPipeline:
         assert not Event.objects.filter(luma_id="evt-bad-url").exists()
         assert spider._dropped_items == 2
 
+        # Overlong FrontierItem cursor must be dropped (never trimmed)
+        from crawler.items import FrontierItem
+        from crawler.pipelines import FrontierPipeline
+        with pytest.raises(DropItem, match="overlong cursor"):
+            FrontierPipeline().process_item(
+                FrontierItem(url="https://lu.ma/cal-bad-cur", kind="calendar_history", luma_id="cal-bad-cur", cursor="c" * 600),
+                spider,
+            )
+        assert not CrawlTarget.objects.filter(luma_id="cal-bad-cur").exists()
+        assert spider._dropped_items == 3
+
     def test_pipeline_catches_data_error_as_drop_item(self, monkeypatch):
         from django.db import DataError
         from scrapy.exceptions import DropItem

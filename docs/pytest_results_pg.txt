@@ -5,7 +5,7 @@ rootdir: C:\Users\farha\code\luma_crawler
 configfile: pytest.ini
 plugins: anyio-4.12.1, Faker-40.44.0, langsmith-0.7.22, asyncio-1.4.1.post1, django-4.14.0
 asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
-collected 497 items
+collected 498 items
 
 tests\test_account_services.py .....................                     [  4%]
 tests\test_clean_targets.py ..                                           [  4%]
@@ -30,9 +30,9 @@ tests\test_spec004_sweeps.py .................                           [ 31%]
 tests\test_spec005_accuracy.py .                                         [ 31%]
 tests\test_spec005_pages.py ...................                          [ 35%]
 tests\test_spec005_rendering.py .......                                  [ 36%]
-tests\test_spec005_routing.py ......................                     [ 41%]
-tests\test_spec005_seed.py .....                                         [ 42%]
-tests\test_spec006_approval_service.py ..........                        [ 44%]
+tests\test_spec005_routing.py ......................                     [ 40%]
+tests\test_spec005_seed.py .....                                         [ 41%]
+tests\test_spec006_approval_service.py ..........                        [ 43%]
 tests\test_spec006_expiry_legacy.py ...                                  [ 44%]
 tests\test_spec006_page_mgmt.py ......                                   [ 45%]
 tests\test_spec006_practice_publisher.py ....                            [ 46%]
@@ -59,7 +59,7 @@ tests\test_spec007a_selectable_scope.py ...........                      [ 66%]
 tests\test_spec007a_snowball_filter.py ...                               [ 67%]
 tests\test_spec007a_stage1_fixtures.py .....                             [ 68%]
 tests\test_spec007a_stopping_and_drift.py ......                         [ 69%]
-tests\test_spec007a_upcoming_refresh.py ....                             [ 70%]
+tests\test_spec007a_upcoming_refresh.py .....                            [ 70%]
 tests\test_clean_targets.py .......                                      [ 71%]
 tests\test_parsers.py ....................                               [ 75%]
 tests\test_politeness.py .....                                           [ 76%]
@@ -94,7 +94,7 @@ tests/test_spec003_run_control.py::RunLifecycleTests::test_crawl_command_attache
 tests/test_spec003_run_control.py::RunLifecycleTests::test_crawl_luma_start_recovers_interrupted_run_and_orphaned_targets
 tests/test_spec003_run_control.py::RunLifecycleTests::test_failed_process_launch_releases_database_slot
 tests/test_spec003_run_control.py::RunLifecycleTests::test_scheduler_marks_dead_stale_run_failed
-  C:\Users\farha\code\luma_crawler\lumacrawl\run_control.py:393: RemovedInDjango2028Warning: The 'fail_silently' argument is deprecated. See 'Migrating email to mailers' in Django's documentation for recommended replacements.
+  C:\Users\farha\code\luma_crawler\lumacrawl\run_control.py:394: RemovedInDjango2028Warning: The 'fail_silently' argument is deprecated. See 'Migrating email to mailers' in Django's documentation for recommended replacements.
     sent = send_mail(
 
 tests/test_spec003_run_control.py::RunLifecycleTests::test_failed_process_launch_releases_database_slot
@@ -112,7 +112,7 @@ tests/test_spec003_run_control.py::BlockPauseTests::test_repeated_block_persists
     if method() is not None:
 
 tests/test_spec003_run_control.py::BlockPauseTests::test_repeated_block_persists_pause_and_emails_admin
-  C:\Users\farha\code\luma_crawler\lumacrawl\run_control.py:320: RemovedInDjango2028Warning: The 'fail_silently' argument is deprecated. See 'Migrating email to mailers' in Django's documentation for recommended replacements.
+  C:\Users\farha\code\luma_crawler\lumacrawl\run_control.py:321: RemovedInDjango2028Warning: The 'fail_silently' argument is deprecated. See 'Migrating email to mailers' in Django's documentation for recommended replacements.
     send_mail(
 
 tests/test_spec006_expiry_legacy.py::test_daily_digest_and_immediate_notifications
@@ -124,4 +124,4 @@ tests/test_spec006_expiry_legacy.py::test_daily_digest_and_immediate_notificatio
     send_mail(
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-================ 496 passed, 1 skipped, 18 warnings in 48.40s =================
+================ 497 passed, 1 skipped, 18 warnings in 37.18s =================

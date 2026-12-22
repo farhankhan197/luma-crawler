@@ -20,7 +20,7 @@ from scrapy.exceptions import DropItem
 logger = logging.getLogger(__name__)
 
 
-IDENTITY_FIELDS = {"luma_id", "slug", "url", "cover_url", "avatar_url", "website", "content_hash"}
+IDENTITY_FIELDS = {"luma_id", "slug", "url", "cover_url", "avatar_url", "website", "content_hash", "cursor"}
 
 
 def _sanitize_for_model(model_cls, values: dict) -> tuple[dict, int]:

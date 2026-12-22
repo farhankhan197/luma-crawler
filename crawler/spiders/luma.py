@@ -267,6 +267,72 @@ class LumaSpider(scrapy.Spider):
                 },
             )
 
+        # C) Drain up to 30 pending calendar_history targets per nightly run
+        from lumacrawl.models import CrawlTarget, Host
+        completed_host_ids = set(
+            Host.objects.filter(past_events_complete=True).values_list("luma_id", flat=True)
+        )
+        restricted_or_excluded_ids = set(
+            Host.objects.filter(
+                models.Q(is_restricted=True) | models.Q(excluded=True) | models.Q(opted_out=True)
+            ).values_list("luma_id", flat=True)
+        )
+        cal_hist_qs = (
+            CrawlTarget.objects.filter(
+                kind=CrawlTarget.KIND_CALENDAR_HISTORY,
+                status=CrawlTarget.STATUS_PENDING,
+            )
+            .filter(models.Q(next_attempt_at__isnull=True) | models.Q(next_attempt_at__lte=now))
+            .exclude(luma_id__in=restricted_or_excluded_ids | completed_host_ids)
+            .order_by("priority", "id")[:30]
+        )
+        for target in cal_hist_qs:
+            if self.request_budget and self._requests_issued >= self.request_budget:
+                logger.info("request_budget=%d reached during upcoming calendar_history drain", self.request_budget)
+                return
+            claimed = CrawlTarget.objects.filter(pk=target.pk, status=CrawlTarget.STATUS_PENDING).update(
+                status=CrawlTarget.STATUS_IN_PROGRESS
+            )
+            if not claimed:
+                continue
+            self._requests_issued += 1
+            yield self._build_sweep_history_request(target)
+
+    def _build_sweep_history_request(self, target):
+        """Build a Scrapy request for a calendar_history or profile_history target."""
+        from lumacrawl.models import CrawlTarget
+
+        route = "calendar" if target.kind == CrawlTarget.KIND_CALENDAR_HISTORY else "profile"
+        api_id = target.luma_id or ""
+        period = "past"
+        req_url = host_sweep_api_url(route, api_id, period, cursor=target.cursor or None, limit=self.pagination_limit)
+        if route == "calendar":
+            self._pages_per_calendar[api_id] += 1
+        return scrapy.Request(
+            url=req_url,
+            callback=self.parse,
+            errback=self.errback,
+            meta={
+                "target_id": target.id,
+                "target_kind": target.kind,
+                "target_luma_id": target.luma_id,
+                "target_depth": target.depth,
+                "target_url": target.url,
+                "source_url": target.url,
+                "depth": target.depth,
+                "sweep_route": route,
+                "sweep_api_id": api_id,
+                "sweep_host_luma_id": api_id,
+                "sweep_period": period,
+                "pagination_cursor": target.cursor or "",
+                "cursor_resets": target.cursor_resets,
+                "is_backfilled": True,
+                "is_cursor_pagination": bool(target.cursor),
+                "sweep_page": self._pages_per_calendar.get(api_id, 1),
+            },
+            dont_filter=True,
+        )
+
     def _on_upcoming_error(self, failure):
         from scrapy.spidermiddlewares.httperror import HttpError
         from lumacrawl.models import Event, Host
@@ -506,36 +572,7 @@ class LumaSpider(scrapy.Spider):
             self._requests_issued += 1
 
             if target.kind in (CrawlTarget.KIND_CALENDAR_HISTORY, CrawlTarget.KIND_PROFILE_HISTORY):
-                route = "calendar" if target.kind == CrawlTarget.KIND_CALENDAR_HISTORY else "profile"
-                api_id = target.luma_id or ""
-                period = "past"
-                req_url = host_sweep_api_url(route, api_id, period, cursor=target.cursor or None, limit=self.pagination_limit)
-                if route == "calendar":
-                    self._pages_per_calendar[api_id] += 1
-                yield scrapy.Request(
-                    url=req_url,
-                    callback=self.parse,
-                    errback=self.errback,
-                    meta={
-                        "target_id": target.id,
-                        "target_kind": target.kind,
-                        "target_luma_id": target.luma_id,
-                        "target_depth": target.depth,
-                        "target_url": target.url,
-                        "source_url": target.url,
-                        "depth": target.depth,
-                        "sweep_route": route,
-                        "sweep_api_id": api_id,
-                        "sweep_host_luma_id": api_id,
-                        "sweep_period": period,
-                        "pagination_cursor": target.cursor or "",
-                        "cursor_resets": target.cursor_resets,
-                        "is_backfilled": True,
-                        "is_cursor_pagination": bool(target.cursor),
-                        "sweep_page": self._pages_per_calendar.get(api_id, 1),
-                    },
-                    dont_filter=True,
-                )
+                yield self._build_sweep_history_request(target)
                 continue
 
             yield scrapy.Request(
