@@ -1,0 +1,54 @@
+{% if page.has_other_pages %}
+<nav class="pager" aria-label="Pagination">
+  <div class="pager-info">
+    Showing <strong>{{ page.start_index }}</strong>–<strong>{{ page.end_index }}</strong> of <strong>{{ page.paginator.count }}</strong>
+  </div>
+  <div class="pager-controls">
+    {% if page.has_previous %}
+      <a class="pager-btn" href="?{% if query %}{{ query }}&amp;{% endif %}page=1" aria-label="First page">&laquo;</a>
+      <a class="pager-btn" href="?{% if query %}{{ query }}&amp;{% endif %}page={{ page.previous_page_number }}" aria-label="Previous page">Prev</a>
+    {% else %}
+      <span class="pager-btn disabled" aria-hidden="true">&laquo;</span>
+      <span class="pager-btn disabled" aria-hidden="true">Prev</span>
+    {% endif %}
+
+    {% if page.number > 3 %}
+      <a class="pager-btn" href="?{% if query %}{{ query }}&amp;{% endif %}page=1">1</a>
+      {% if page.number > 4 %}<span class="pager-ellipsis">&hellip;</span>{% endif %}
+    {% endif %}
+
+    {% for num in page.paginator.page_range %}
+      {% if num >= page.number|add:"-2" and num <= page.number|add:"2" %}
+        {% if num == page.number %}
+          <span class="pager-btn active" aria-current="page">{{ num }}</span>
+        {% else %}
+          <a class="pager-btn" href="?{% if query %}{{ query }}&amp;{% endif %}page={{ num }}">{{ num }}</a>
+        {% endif %}
+      {% endif %}
+    {% endfor %}
+
+    {% if page.number < page.paginator.num_pages|add:"-2" %}
+      {% if page.number < page.paginator.num_pages|add:"-3" %}<span class="pager-ellipsis">&hellip;</span>{% endif %}
+      <a class="pager-btn" href="?{% if query %}{{ query }}&amp;{% endif %}page={{ page.paginator.num_pages }}">{{ page.paginator.num_pages }}</a>
+    {% endif %}
+
+    {% if page.has_next %}
+      <a class="pager-btn" href="?{% if query %}{{ query }}&amp;{% endif %}page={{ page.next_page_number }}" aria-label="Next page">Next</a>
+      <a class="pager-btn" href="?{% if query %}{{ query }}&amp;{% endif %}page={{ page.paginator.num_pages }}" aria-label="Last page">&raquo;</a>
+    {% else %}
+      <span class="pager-btn disabled" aria-hidden="true">Next</span>
+      <span class="pager-btn disabled" aria-hidden="true">&raquo;</span>
+    {% endif %}
+  </div>
+  <form method="get" class="pager-jump" aria-label="Jump to page">
+    {% for key, vals in request.GET.lists %}
+      {% if key != "page" %}
+        {% for val in vals %}<input type="hidden" name="{{ key }}" value="{{ val }}">{% endfor %}
+      {% endif %}
+    {% endfor %}
+    <label for="jump-page">Page</label>
+    <input id="jump-page" type="number" name="page" min="1" max="{{ page.paginator.num_pages }}" value="{{ page.number }}">
+    <button type="submit">Go</button>
+  </form>
+</nav>
+{% endif %}

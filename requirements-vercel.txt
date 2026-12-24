@@ -1,0 +1,14 @@
+# Slim runtime requirements for Vercel serverless Django web UI.
+# Excludes Scrapy, Twisted, Playwright, and test/dev dependencies.
+Django>=5.0,<6.0
+psycopg2-binary>=2.9
+django-environ>=0.11
+pyotp>=2.9,<3
+cryptography>=42,<51
+python-dateutil>=2.9
+pytz>=2024.1
+requests>=2.32.4
+openpyxl>=3.1,<4
+psutil>=5.9
+Pillow>=13.0.0
+beautifulsoup4>=4.12

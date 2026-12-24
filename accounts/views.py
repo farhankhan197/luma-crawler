@@ -1,5 +1,6 @@
 import hashlib
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.contrib.auth.models import Group, User
@@ -36,6 +37,8 @@ from accounts_access import protected_view, public_view
 
 
 def _required_2fa(user):
+    if getattr(settings, "DISABLE_2FA", False):
+        return False
     return user.groups.filter(name="Admin").exists() or user.page_memberships.filter(role="Page Manager").exists()
 
 
@@ -70,7 +73,7 @@ def sign_in(request):
                     record_failed_signin(user)
                 form.add_error(None, "Username or password is incorrect.")
             else:
-                if profile and profile.totp_confirmed:
+                if not getattr(settings, "DISABLE_2FA", False) and profile and profile.totp_confirmed:
                     request.session["pending_2fa_user_id"] = authenticated.pk
                     return redirect("accounts:totp_challenge")
                 if profile:

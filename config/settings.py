@@ -11,6 +11,9 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 env = environ.Env(
     DJANGO_DEBUG=(bool, True),
     ALLOWED_HOSTS=(list, ["localhost", "127.0.0.1"]),
+    CSRF_TRUSTED_ORIGINS=(list, []),
+    USE_PROXY_SSL_HEADER=(bool, False),
+    DISABLE_2FA=(bool, False),
     USE_PROXIES=(bool, False),
     CRAWL_MAX_CONCURRENCY=(int, 4),
     CRAWL_START_DELAY=(float, 1.5),
@@ -34,6 +37,10 @@ environ.Env.read_env(BASE_DIR / ".env")
 SECRET_KEY = env("DJANGO_SECRET_KEY", default="dev-only-insecure-key")
 DEBUG = env("DJANGO_DEBUG")
 ALLOWED_HOSTS = env("ALLOWED_HOSTS")
+CSRF_TRUSTED_ORIGINS = env("CSRF_TRUSTED_ORIGINS")
+if env("USE_PROXY_SSL_HEADER"):
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+DISABLE_2FA = env("DISABLE_2FA")
 
 INSTALLED_APPS = [
     "accounts.admin_config.SuperuserAdminConfig",
@@ -124,7 +131,7 @@ ACCOUNT_FERNET_KEY = env("ACCOUNT_FERNET_KEY", default="")
 ACCOUNT_INVITATION_BASE_URL = env("ACCOUNT_INVITATION_BASE_URL", default="http://localhost:8000")
 ACCOUNT_IDLE_TIMEOUT_SECONDS = env.int("ACCOUNT_IDLE_TIMEOUT_SECONDS", default=1800)
 SESSION_SAVE_EVERY_REQUEST = True
-SECURE_REFERRER_POLICY = "no-referrer"
+SECURE_REFERRER_POLICY = "same-origin"
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = "DENY"
 

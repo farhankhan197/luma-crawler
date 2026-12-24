@@ -2,56 +2,76 @@
 {% block title %}Events{% endblock %}
 {% block breadcrumb %}Events{% endblock %}
 {% block content %}
-<h1>Events</h1>
-<p>{{ total }} event{{ total|pluralize }} match.</p>
+<div style="display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.25rem;">
+  <h1 style="margin-bottom: 0;">Events</h1>
+  <span class="badge">{{ total }} matching</span>
+</div>
 
 <form method="get" class="card" aria-label="Event filters">
-  <label for="event-q">Search</label>
-  <input id="event-q" name="q" value="{{ filters.q }}" placeholder="Name, description, city or slug">
+  <div class="filter-grid">
+    <div class="span-2">
+      <label for="event-q">Search</label>
+      <input id="event-q" name="q" value="{{ filters.q }}" placeholder="Name, description, city or slug">
+    </div>
+    <div>
+      <label for="date-from">From</label>
+      <input id="date-from" type="date" name="date_from" value="{{ filters.date_from }}">
+    </div>
+    <div>
+      <label for="date-to">To</label>
+      <input id="date-to" type="date" name="date_to" value="{{ filters.date_to }}">
+    </div>
+    <div>
+      <label for="city">City</label>
+      <input id="city" name="city" value="{{ filters.city }}" placeholder="e.g. Bengaluru">
+    </div>
+    <div>
+      <label for="category">Category</label>
+      <input id="category" name="category" value="{{ filters.category }}" placeholder="e.g. AI">
+    </div>
+    <div>
+      <label for="host">Host ID</label>
+      <input id="host" name="host" value="{{ filters.host }}">
+    </div>
+    <div>
+      <label for="price">Price</label>
+      <select id="price" name="price">
+        <option value="">Any</option>
+        <option value="free" {% if filters.price == "free" %}selected{% endif %}>Free</option>
+        <option value="paid" {% if filters.price == "paid" %}selected{% endif %}>Paid</option>
+      </select>
+    </div>
+    <div>
+      <label for="via">Found via</label>
+      <select id="via" name="via">
+        <option value="">Any route</option>
+        <option value="calendar" {% if filters.via == "calendar" %}selected{% endif %}>Host calendar</option>
+        <option value="profile" {% if filters.via == "profile" %}selected{% endif %}>Host profile</option>
+        <option value="discover" {% if filters.via == "discover" %}selected{% endif %}>Discover</option>
+        <option value="manual" {% if filters.via == "manual" %}selected{% endif %}>Manual</option>
+      </select>
+    </div>
+  </div>
 
-  <label for="date-from">From</label>
-  <input id="date-from" type="date" name="date_from" value="{{ filters.date_from }}">
+  <details class="cols-toggle">
+    <summary>Customize columns</summary>
+    <select id="columns" name="columns" multiple size="{{ all_columns|length }}">
+      {% for key, label in all_columns %}
+        <option value="{{ key }}" {% if key in selected %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </details>
 
-  <label for="date-to">To</label>
-  <input id="date-to" type="date" name="date_to" value="{{ filters.date_to }}">
-
-  <label for="city">City</label>
-  <input id="city" name="city" value="{{ filters.city }}">
-
-  <label for="category">Category</label>
-  <input id="category" name="category" value="{{ filters.category }}">
-
-  <label for="host">Host id</label>
-  <input id="host" name="host" value="{{ filters.host }}">
-
-  <label for="price">Price</label>
-  <select id="price" name="price">
-    <option value="">Any</option>
-    <option value="free" {% if filters.price == "free" %}selected{% endif %}>Free</option>
-    <option value="paid" {% if filters.price == "paid" %}selected{% endif %}>Paid</option>
-  </select>
-
-  <label for="via">Found via</label>
-  <select id="via" name="via">
-    <option value="">Any route</option>
-    <option value="calendar" {% if filters.via == "calendar" %}selected{% endif %}>Host calendar</option>
-    <option value="profile" {% if filters.via == "profile" %}selected{% endif %}>Host profile</option>
-    <option value="discover" {% if filters.via == "discover" %}selected{% endif %}>Discover</option>
-    <option value="manual" {% if filters.via == "manual" %}selected{% endif %}>Manual</option>
-  </select>
-
-  <label for="columns">Columns</label>
-  <select id="columns" name="columns" multiple size="{{ all_columns|length }}">
-    {% for key, label in all_columns %}
-      <option value="{{ key }}" {% if key in selected %}selected{% endif %}>{{ label }}</option>
-    {% endfor %}
-  </select>
-
-  <button type="submit">Apply filters</button>
-  <a href="{% url 'accounts:events' %}?{{ export_query }}{% if export_query %}&{% endif %}export=csv">Export CSV</a>
-  <a href="{% url 'accounts:events' %}?{{ export_query }}{% if export_query %}&{% endif %}export=xlsx">Export Excel</a>
+  <div class="filter-actions">
+    <button type="submit">Apply filters</button>
+    <a class="btn-ghost" href="{% url 'accounts:events' %}">Reset</a>
+    <span style="flex: 1;"></span>
+    <a class="btn-ghost" href="{% url 'accounts:events' %}?{{ export_query }}{% if export_query %}&{% endif %}export=csv">Export CSV</a>
+    <a class="btn-ghost" href="{% url 'accounts:events' %}?{{ export_query }}{% if export_query %}&{% endif %}export=xlsx">Export Excel</a>
+  </div>
 </form>
 
+<div class="table-wrap">
 <table>
   <thead>
     <tr>{% for key, label in columns %}<th>{{ label }}</th>{% endfor %}</tr>
@@ -61,7 +81,14 @@
     <tr>
       {% for key, label in columns %}
         {% if key == "name" %}
-          <td><a href="{% url 'accounts:event_detail' event.pk %}">{{ event.name|default:"(unnamed)" }}</a></td>
+          <td>
+            {% if event.url %}
+              <a href="{{ event.url }}" target="_blank" rel="noopener noreferrer" style="font-weight: 500;">{{ event.name|default:"(unnamed)" }} <span style="opacity: 0.6; font-size: 0.78em;" aria-hidden="true">↗</span></a>
+              <div style="margin-top: 0.15rem; font-size: 0.75rem;"><a href="{% url 'accounts:event_detail' event.pk %}" style="color: var(--muted-fg); text-decoration: none;">Details</a></div>
+            {% else %}
+              <a href="{% url 'accounts:event_detail' event.pk %}" style="font-weight: 500;">{{ event.name|default:"(unnamed)" }}</a>
+            {% endif %}
+          </td>
         {% elif key == "start_at" %}
           <td>{{ event.start_at|date:"Y-m-d H:i"|default:"-" }}</td>
         {% elif key == "city" %}
@@ -84,12 +111,7 @@
     {% endfor %}
   </tbody>
 </table>
+</div>
 
-{% if page.has_other_pages %}
-<p>
-  {% if page.has_previous %}<a href="?{{ export_query }}{% if export_query %}&{% endif %}page={{ page.previous_page_number }}">Previous</a>{% endif %}
-  Page {{ page.number }} of {{ page.paginator.num_pages }}
-  {% if page.has_next %}<a href="?{{ export_query }}{% if export_query %}&{% endif %}page={{ page.next_page_number }}">Next</a>{% endif %}
-</p>
-{% endif %}
+{% include "accounts/_pagination.html" with page=page query=export_query %}
 {% endblock %}

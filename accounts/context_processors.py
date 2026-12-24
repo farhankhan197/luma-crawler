@@ -26,7 +26,22 @@ def platform_flags(request):
             "switcher_pages": [],
             "selected_page": None,
             "is_all_pages": False,
+            "active_crawl_run": None,
+            "active_pending_count": None,
         }
+    from lumacrawl.models import CrawlRun, CrawlTarget
+
+    active_run = (
+        CrawlRun.objects.filter(status=CrawlRun.STATUS_RUNNING)
+        .order_by("-started_at")
+        .only("id", "scope", "started_at")
+        .first()
+    )
+    active_pending_count = (
+        CrawlTarget.objects.filter(status=CrawlTarget.STATUS_PENDING).count()
+        if active_run
+        else None
+    )
     pages = user.page_memberships.select_related("page").values_list("page__slug", "page__name", "page__status")
     if is_admin:
         from accounts.models import InstagramPage
@@ -55,4 +70,6 @@ def platform_flags(request):
         "switcher_pages": page_options,
         "selected_page": selected,
         "is_all_pages": is_admin and not request.GET.get("page"),
+        "active_crawl_run": active_run,
+        "active_pending_count": active_pending_count,
     }

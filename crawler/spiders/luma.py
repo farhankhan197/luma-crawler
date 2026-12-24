@@ -182,9 +182,24 @@ class LumaSpider(scrapy.Spider):
     def spider_closed(self, spider, reason):
         self._finish_crawl_run()
         from lumacrawl.models import CrawlTarget
-        released = CrawlTarget.objects.filter(status=CrawlTarget.STATUS_IN_PROGRESS).update(
-            status=CrawlTarget.STATUS_PENDING
-        )
+        release_qs = CrawlTarget.objects.filter(status=CrawlTarget.STATUS_IN_PROGRESS)
+        if self.only_filter == "event_pages":
+            release_qs = release_qs.filter(kind=CrawlTarget.KIND_EVENT)
+        elif self.only_filter == "hosts":
+            release_qs = release_qs.filter(kind__in=(
+                CrawlTarget.KIND_HOST_PROFILE, CrawlTarget.KIND_HOST_CALENDAR, CrawlTarget.KIND_CALENDAR,
+            ))
+        elif self.only_filter == "backfill":
+            release_qs = release_qs.filter(kind__in=(
+                CrawlTarget.KIND_CALENDAR_HISTORY, CrawlTarget.KIND_PROFILE_HISTORY,
+            ))
+        elif self.only_filter == "profiles":
+            release_qs = release_qs.filter(kind=CrawlTarget.KIND_PROFILE_HISTORY)
+        elif self.only_filter in ("calendars", "calendar_history"):
+            release_qs = release_qs.filter(kind=CrawlTarget.KIND_CALENDAR_HISTORY)
+        elif self.only_filter == "manual_queue":
+            release_qs = release_qs.filter(source=CrawlTarget.SOURCE_MANUAL)
+        released = release_qs.update(status=CrawlTarget.STATUS_PENDING)
         if released:
             logger.info("spider_closed (%s): automatically released %d claimed in_progress targets back to pending", reason, released)
         logger.info(
@@ -536,25 +551,36 @@ class LumaSpider(scrapy.Spider):
         live_target_query = target_query.exclude(kind__in=backfill_kinds)
 
         # Anti-starvation 20% batch share: guaranteed slots for backfill when backfill targets exist
+        from django.db import connection, transaction
+        use_skip_locked = getattr(connection.features, "has_select_for_update_skip_locked", False)
         backfill_share = max(1, int(batch_size * 0.20))
-        backfill_targets = list(backfill_target_query[:backfill_share])
-        remaining_slots = batch_size - len(backfill_targets)
-        live_targets = list(live_target_query[:remaining_slots])
 
-        if len(live_targets) < remaining_slots:
-            additional = list(backfill_target_query[len(backfill_targets):len(backfill_targets) + (remaining_slots - len(live_targets))])
-            backfill_targets.extend(additional)
+        with transaction.atomic():
+            if use_skip_locked:
+                backfill_targets = list(backfill_target_query.select_for_update(skip_locked=True, of=("self",))[:backfill_share])
+            else:
+                backfill_targets = list(backfill_target_query[:backfill_share])
+            remaining_slots = batch_size - len(backfill_targets)
+            if use_skip_locked:
+                live_targets = list(live_target_query.select_for_update(skip_locked=True, of=("self",))[:remaining_slots])
+            else:
+                live_targets = list(live_target_query[:remaining_slots])
 
-        targets = live_targets + backfill_targets
+            if len(live_targets) < remaining_slots:
+                extra_qs = backfill_target_query.exclude(id__in=[t.id for t in backfill_targets])
+                if use_skip_locked:
+                    extra_qs = extra_qs.select_for_update(skip_locked=True, of=("self",))
+                backfill_targets.extend(list(extra_qs[: remaining_slots - len(live_targets)]))
 
-        if not targets:
-            return
+            targets = live_targets + backfill_targets
+            if not targets:
+                return
 
-        ids = [t.id for t in targets]
-        CrawlTarget.objects.filter(id__in=ids).update(
-            status=CrawlTarget.STATUS_IN_PROGRESS,
-            last_crawled_at=now,
-        )
+            ids = [t.id for t in targets]
+            CrawlTarget.objects.filter(id__in=ids).update(
+                status=CrawlTarget.STATUS_IN_PROGRESS,
+                last_crawled_at=now,
+            )
 
         for target in targets:
             if self.dry_run:

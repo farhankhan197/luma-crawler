@@ -42,6 +42,7 @@ class Command(BaseCommand):
         parser.add_argument("--per-profile-page-cap", type=int, default=0, help="Max sweep pages per user profile in a single run (0 = unlimited).")
         parser.add_argument("--scope", type=str, choices=["IN", "ALL"], default="", help="Crawl scope mode: IN (India events) or ALL (all events). Defaults to settings.CRAWLER_SCOPE.")
         parser.add_argument("--online-event-rule", type=str, choices=["strict", "host_based"], default="", help="Online event rule under IN scope: strict (event timezone is Asia/Kolkata/Calcutta) or host_based (host in DB). Defaults to settings.CRAWLER_ONLINE_EVENT_RULE.")
+        parser.add_argument("--lane", type=str, choices=["", "api", "detail"], default="", help="Run as a concurrent secondary worker lane on PostgreSQL (skips single-run active_slot lock).")
 
     def handle(self, *args, **options):
         scope = (options.get("scope") or getattr(settings, "CRAWLER_SCOPE", "IN")).strip().upper()
@@ -50,6 +51,35 @@ class Command(BaseCommand):
         online_event_rule = (options.get("online_event_rule") or getattr(settings, "CRAWLER_ONLINE_EVENT_RULE", "strict")).strip().lower()
         if online_event_rule not in ("strict", "host_based"):
             online_event_rule = "strict"
+
+        lane = (options.get("lane") or "").strip().lower()
+        if lane:
+            from django.db import connection
+            if not getattr(connection.features, "has_select_for_update_skip_locked", False):
+                raise CommandError("--lane requires PostgreSQL (SKIP LOCKED support). Use standard single-run mode on SQLite.")
+            self.stdout.write(f"Starting concurrent crawler worker lane='{lane}' (scope={scope}, only={options['only'] or 'all'}) ...")
+            command = [
+                _python_executable(), "-m", "scrapy", "crawl", "luma",
+                "-a", f"max_depth={options['max_depth']}",
+                "-a", f"max_pages={options['max_pages']}",
+                "-a", f"city={options['city']}",
+                "-a", f"only={options['only']}",
+                "-a", f"dry_run={str(options['dry_run']).lower()}",
+                "-a", f"snowball_country={options['snowball_country']}",
+                "-a", f"snowball_region={options['snowball_region']}",
+                "-a", f"request_budget={options['request_budget']}",
+                "-a", f"delay={options['delay']}",
+                "-a", f"pagination_limit={options['pagination_limit']}",
+                "-a", f"per_calendar_page_cap={options['per_calendar_page_cap']}",
+                "-a", f"per_profile_page_cap={options['per_profile_page_cap']}",
+                "-a", f"scope={scope}",
+                "-a", f"online_event_rule={online_event_rule}",
+            ]
+            result = subprocess.run(command, cwd=str(Path(settings.BASE_DIR)), check=False)
+            if result.returncode != 0:
+                raise CommandError(f"Lane '{lane}' exited with status {result.returncode}.")
+            self.stdout.write(self.style.SUCCESS(f"Lane '{lane}' finished cleanly."))
+            return
 
         run = self._get_or_create_run(options, scope=scope, online_event_rule=online_event_rule)
         now = timezone.now()

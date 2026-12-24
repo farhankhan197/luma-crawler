@@ -185,6 +185,24 @@ def run_progress(request, run_id):
     return render(request, "accounts/scraper/_run_progress.html", {"run": run})
 
 
+@protected_view(permission=lambda user: bool(user and user.is_authenticated))
+@require_http_methods(["GET"])
+def active_status(request):
+    active_run = (
+        CrawlRun.objects.filter(status=CrawlRun.STATUS_RUNNING)
+        .order_by("-started_at")
+        .only("id", "scope", "started_at")
+        .first()
+    )
+    pending_count = None
+    if active_run:
+        pending_count = CrawlTarget.objects.filter(status=CrawlTarget.STATUS_PENDING).count()
+    return render(request, "accounts/_active_scrape_pill.html", {
+        "active_crawl_run": active_run,
+        "active_pending_count": pending_count,
+    })
+
+
 @protected_view(permission=_has("manage_schedules"))
 @require_http_methods(["POST"])
 def toggle_schedule(request, schedule_id):

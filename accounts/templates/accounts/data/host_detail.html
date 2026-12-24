@@ -42,7 +42,7 @@
   <h2>Upcoming events</h2>
   <ul>
     {% for event in upcoming %}
-    <li><a href="{% url 'accounts:event_detail' event.pk %}">{{ event.name }}</a> — {{ event.start_at|date:"Y-m-d H:i" }}</li>
+    <li>{% if event.url %}<a href="{{ event.url }}" target="_blank" rel="noopener noreferrer">{{ event.name }} ↗</a> <a href="{% url 'accounts:event_detail' event.pk %}" style="color: var(--muted-fg); font-size: 0.78rem;">(Details)</a>{% else %}<a href="{% url 'accounts:event_detail' event.pk %}">{{ event.name }}</a>{% endif %} — {{ event.start_at|date:"Y-m-d H:i" }}</li>
     {% empty %}
     <li>None recorded.</li>
     {% endfor %}
@@ -50,7 +50,7 @@
   <h2>Past events</h2>
   <ul>
     {% for event in past %}
-    <li><a href="{% url 'accounts:event_detail' event.pk %}">{{ event.name }}</a> — {{ event.start_at|date:"Y-m-d H:i"|default:"date unknown" }}</li>
+    <li>{% if event.url %}<a href="{{ event.url }}" target="_blank" rel="noopener noreferrer">{{ event.name }} ↗</a> <a href="{% url 'accounts:event_detail' event.pk %}" style="color: var(--muted-fg); font-size: 0.78rem;">(Details)</a>{% else %}<a href="{% url 'accounts:event_detail' event.pk %}">{{ event.name }}</a>{% endif %} — {{ event.start_at|date:"Y-m-d H:i"|default:"date unknown" }}</li>
     {% empty %}
     <li>None recorded.</li>
     {% endfor %}

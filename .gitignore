@@ -21,5 +21,6 @@ __pycache__/
 .ruff_cache/
 .mypy_cache/
 .venv/
+.venv-win/
 venv/
 env/

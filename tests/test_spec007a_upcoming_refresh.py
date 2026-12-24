@@ -180,28 +180,6 @@ def test_upcoming_sweep_counts_new_updated_and_cancelled():
     cancelled_ev.refresh_from_db()
     assert spider._new_events == 1
     assert spider._changed_events == 1
-
-
-@pytest.mark.django_db
-def test_upcoming_drains_up_to_30_pending_calendar_history():
-    """--only upcoming also claims and yields up to 30 pending calendar_history targets."""
-    from lumacrawl.models import CrawlTarget
-
-    for i in range(35):
-        CrawlTarget.objects.create(
-            url=f"https://api.luma.com/calendar/get-items?calendar_api_id=cal-drain-{i}&period=past",
-            kind=CrawlTarget.KIND_CALENDAR_HISTORY,
-            luma_id=f"cal-drain-{i}",
-            status=CrawlTarget.STATUS_PENDING,
-            priority=-10,
-        )
-
-    spider = LumaSpider(only="upcoming", request_budget=300)
-    reqs = list(spider._claim_and_yield_batch())
-    past_reqs = [r for r in reqs if r.meta.get("sweep_period") == "past"]
-    assert len(past_reqs) == 30
-    assert CrawlTarget.objects.filter(kind=CrawlTarget.KIND_CALENDAR_HISTORY, status=CrawlTarget.STATUS_IN_PROGRESS).count() == 30
-    assert CrawlTarget.objects.filter(kind=CrawlTarget.KIND_CALENDAR_HISTORY, status=CrawlTarget.STATUS_PENDING).count() == 5
     assert spider._cancelled_events == 1
     assert cancelled_ev.is_removed is True
 

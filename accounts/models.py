@@ -142,7 +142,7 @@ class SecurityProfile(models.Model):
 
 class RecoveryCode(models.Model):
     profile = models.ForeignKey(SecurityProfile, on_delete=models.CASCADE, related_name="recovery_codes")
-    code_hash = models.CharField(max_length=64)
+    code_hash = models.CharField(max_length=128)
     used_at = models.DateTimeField(null=True, blank=True)
 
 

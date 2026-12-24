@@ -28,6 +28,7 @@ urlpatterns = [
     path("admin/audit/", views.audit_log, name="audit_log"),
     path("account/", views.my_account, name="my_account"),
     path("scraper/runs/", scraper_views.runs, name="runs"),
+    path("scraper/active-status/", scraper_control_views.active_status, name="active_status"),
     path("scraper/runs/<int:run_id>/", scraper_views.run_detail, name="run_detail"),
     path("scraper/runs/<int:run_id>/progress/", scraper_control_views.run_progress, name="run_progress"),
     path("scraper/schedules/", scraper_control_views.schedules, name="schedules"),

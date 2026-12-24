@@ -14,7 +14,10 @@ from django.conf import settings as dj_settings  # noqa: E402
 # ── Identity ─────────────────────────────────────────────────────────────────
 # Force classic Twisted reactor so Django ORM can be called synchronously
 # in spider callbacks and signals without SynchronousOnlyOperation errors.
+# Note: On Linux/Docker deployments, AsyncioSelectorReactor is recommended for Scrapy 2.20+.
+# SelectReactor is kept here for Windows compatibility with the existing event loop.
 TWISTED_REACTOR = "twisted.internet.selectreactor.SelectReactor"
+REMOTE_CONTROL_ENABLED = False
 
 BOT_NAME = "luma_crawler"
 SPIDER_MODULES = ["crawler.spiders"]
