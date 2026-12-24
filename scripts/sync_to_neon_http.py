@@ -127,11 +127,23 @@ def main():
     max_eh_id = int(neon.sql("SELECT COALESCE(MAX(id), 0) AS m FROM public.lumacrawl_eventhost;")["rows"][0]["m"])
     max_run_id = int(neon.sql("SELECT COALESCE(MAX(id), 0) AS m FROM public.lumacrawl_crawlrun;")["rows"][0]["m"])
 
-    # 1. Sync new hosts (id > Neon max_host_id)
-    n_hosts = sync_table(cur, neon, "lumacrawl_host", f"WHERE id > {max_host_id} ORDER BY id", "id", [], batch_size=200)
+    # Capture consistent local upper watermarks so concurrent crawler lanes can't cause FK races
+    cur.execute("SELECT COALESCE(MAX(id), 0) FROM public.lumacrawl_host")
+    snap_host_id = int(cur.fetchone()[0])
+    cur.execute("SELECT COALESCE(MAX(id), 0) FROM public.lumacrawl_event")
+    snap_event_id = int(cur.fetchone()[0])
+    cur.execute("SELECT COALESCE(MAX(id), 0) FROM public.lumacrawl_eventhost")
+    snap_eh_id = int(cur.fetchone()[0])
+
+    # 1. Sync new hosts (id in (max_host_id, snap_host_id])
+    n_hosts = sync_table(
+        cur, neon, "lumacrawl_host",
+        f"WHERE id > {max_host_id} AND id <= {snap_host_id} ORDER BY id",
+        "id", [], batch_size=200,
+    )
     print(f"  [OK] lumacrawl_host      +{n_hosts:,} new", flush=True)
 
-    # 2. Sync new OR updated events (last_seen_at > Neon max_event_seen, or backfilled country='IN')
+    # 2. Sync new OR updated events bounded to snapshot IDs
     ev_update_cols = [
         "name", "description", "description_status", "start_at", "end_at", "timezone",
         "cover_url", "location_type", "venue_name", "address", "city", "region", "country",
@@ -141,7 +153,7 @@ def main():
     ]
     n_events = sync_table(
         cur, neon, "lumacrawl_event",
-        f"WHERE last_seen_at > '{max_event_seen}' ORDER BY id",
+        f"WHERE last_seen_at > '{max_event_seen}' AND id <= {snap_event_id} AND (calendar_id IS NULL OR calendar_id <= {snap_host_id}) ORDER BY id",
         "id", ev_update_cols, batch_size=150,
     )
     print(f"  [OK] lumacrawl_event     +{n_events:,} new/updated", flush=True)
@@ -159,8 +171,14 @@ def main():
             n_country += len(to_mark[i : i + 500])
     print(f"  [OK] country='IN' patch  +{n_country:,} events updated", flush=True)
 
-    # 4. Sync new event-host links
-    n_eh = sync_table(cur, neon, "lumacrawl_eventhost", f"WHERE id > {max_eh_id} ORDER BY id", "id", [], batch_size=400)
+    # 4. Sync new event-host links bounded strictly to synced Neon host & event IDs
+    max_neon_event_id = int(neon.sql("SELECT COALESCE(MAX(id), 0) AS m FROM public.lumacrawl_event;")["rows"][0]["m"])
+    max_neon_host_id = int(neon.sql("SELECT COALESCE(MAX(id), 0) AS m FROM public.lumacrawl_host;")["rows"][0]["m"])
+    n_eh = sync_table(
+        cur, neon, "lumacrawl_eventhost",
+        f"WHERE id > {max_eh_id} AND id <= {snap_eh_id} AND host_id <= {max_neon_host_id} AND event_id <= {max_neon_event_id} ORDER BY id",
+        "id", [], batch_size=400,
+    )
     print(f"  [OK] lumacrawl_eventhost +{n_eh:,} new", flush=True)
 
     # 5. Sync crawl runs (new or status updates)
