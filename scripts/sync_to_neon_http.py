@@ -123,6 +123,7 @@ def main():
 
     # Watermarks from Neon
     max_host_id = int(neon.sql("SELECT COALESCE(MAX(id), 0) AS m FROM public.lumacrawl_host;")["rows"][0]["m"])
+    max_event_id = int(neon.sql("SELECT COALESCE(MAX(id), 0) AS m FROM public.lumacrawl_event;")["rows"][0]["m"])
     max_event_seen = neon.sql("SELECT COALESCE(MAX(last_seen_at), '1970-01-01T00:00:00+00:00') AS m FROM public.lumacrawl_event;")["rows"][0]["m"]
     max_eh_id = int(neon.sql("SELECT COALESCE(MAX(id), 0) AS m FROM public.lumacrawl_eventhost;")["rows"][0]["m"])
     max_run_id = int(neon.sql("SELECT COALESCE(MAX(id), 0) AS m FROM public.lumacrawl_crawlrun;")["rows"][0]["m"])
@@ -153,7 +154,7 @@ def main():
     ]
     n_events = sync_table(
         cur, neon, "lumacrawl_event",
-        f"WHERE last_seen_at > '{max_event_seen}' AND id <= {snap_event_id} AND (calendar_id IS NULL OR calendar_id <= {snap_host_id}) ORDER BY id",
+        f"WHERE (id > {max_event_id} OR last_seen_at > '{max_event_seen}') AND id <= {snap_event_id} AND (calendar_id IS NULL OR calendar_id <= {snap_host_id}) ORDER BY id",
         "id", ev_update_cols, batch_size=150,
     )
     print(f"  [OK] lumacrawl_event     +{n_events:,} new/updated", flush=True)
@@ -171,14 +172,29 @@ def main():
             n_country += len(to_mark[i : i + 500])
     print(f"  [OK] country='IN' patch  +{n_country:,} events updated", flush=True)
 
-    # 4. Sync new event-host links bounded strictly to synced Neon host & event IDs
-    max_neon_event_id = int(neon.sql("SELECT COALESCE(MAX(id), 0) AS m FROM public.lumacrawl_event;")["rows"][0]["m"])
-    max_neon_host_id = int(neon.sql("SELECT COALESCE(MAX(id), 0) AS m FROM public.lumacrawl_host;")["rows"][0]["m"])
-    n_eh = sync_table(
-        cur, neon, "lumacrawl_eventhost",
-        f"WHERE id > {max_eh_id} AND id <= {snap_eh_id} AND host_id <= {max_neon_host_id} AND event_id <= {max_neon_event_id} ORDER BY id",
-        "id", [], batch_size=400,
+    # 4. Sync new event-host links with FK-safe EXISTS guard on Neon
+    cur.execute(
+        "SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name='lumacrawl_eventhost' ORDER BY ordinal_position"
     )
+    eh_cols = [r[0] for r in cur.fetchall()]
+    eh_col_list = ", ".join(f'"{c}"' for c in eh_cols)
+    cur.execute(f'SELECT {eh_col_list} FROM public.lumacrawl_eventhost WHERE id > {max_eh_id} AND id <= {snap_eh_id} ORDER BY id')
+    n_eh = 0
+    while True:
+        rows = cur.fetchmany(400)
+        if not rows:
+            break
+        values_sql = ",".join("(" + ",".join(sql_literal(v) for v in row) + ")" for row in rows)
+        v_cols = ", ".join(f'"{c}"' for c in eh_cols)
+        q = (
+            f'INSERT INTO public.lumacrawl_eventhost ({eh_col_list}) '
+            f'SELECT {v_cols} FROM (VALUES {values_sql}) AS v({v_cols}) '
+            f'WHERE EXISTS (SELECT 1 FROM public.lumacrawl_event e WHERE e.id = v.event_id) '
+            f'AND EXISTS (SELECT 1 FROM public.lumacrawl_host h WHERE h.id = v.host_id) '
+            f'ON CONFLICT DO NOTHING;'
+        )
+        neon.sql(q)
+        n_eh += len(rows)
     print(f"  [OK] lumacrawl_eventhost +{n_eh:,} new", flush=True)
 
     # 5. Sync crawl runs (new or status updates)
