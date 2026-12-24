@@ -37,7 +37,7 @@ class Command(BaseCommand):
         parser.add_argument("--snowball-region", type=str, default="", help="Comma-separated region/city names for snowball relation following.")
         parser.add_argument("--request-budget", type=int, default=0, help="Hard cap on total requests to issue (0 = unlimited).")
         parser.add_argument("--delay", type=float, default=0.0, help="Download delay between requests in seconds.")
-        parser.add_argument("--pagination-limit", type=int, default=20, help="API pagination_limit per sweep request.")
+        parser.add_argument("--pagination-limit", type=int, default=100, help="API pagination_limit per sweep request (Luma caps users at 50, calendars up to 100).")
         parser.add_argument("--per-calendar-page-cap", type=int, default=0, help="Max sweep pages per calendar in a single run (0 = unlimited).")
         parser.add_argument("--per-profile-page-cap", type=int, default=0, help="Max sweep pages per user profile in a single run (0 = unlimited).")
         parser.add_argument("--scope", type=str, choices=["IN", "ALL"], default="", help="Crawl scope mode: IN (India events) or ALL (all events). Defaults to settings.CRAWLER_SCOPE.")

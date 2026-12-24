@@ -79,7 +79,7 @@ class LumaSpider(scrapy.Spider):
         self.snowball_countries = [c.strip().upper() for c in snowball_c.split(",") if c.strip()]
         snowball_r = str(snowball_region or kwargs.get("snowball_regions", ""))
         self.snowball_regions = [r.strip().lower() for r in snowball_r.split(",") if r.strip()]
-        self.pagination_limit = int(kwargs.get("pagination_limit", 20))
+        self.pagination_limit = int(kwargs.get("pagination_limit", 100))
         self.per_calendar_page_cap = int(kwargs.get("per_calendar_page_cap", 0))
         self.per_profile_page_cap = int(kwargs.get("per_profile_page_cap", 0))
         from django.conf import settings
