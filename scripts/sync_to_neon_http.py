@@ -136,13 +136,39 @@ def main():
     cur.execute("SELECT COALESCE(MAX(id), 0) FROM public.lumacrawl_eventhost")
     snap_eh_id = int(cur.fetchone()[0])
 
-    # 1. Sync new hosts (id in (max_host_id, snap_host_id])
-    n_hosts = sync_table(
-        cur, neon, "lumacrawl_host",
-        f"WHERE id > {max_host_id} AND id <= {snap_host_id} ORDER BY id",
-        "id", [], batch_size=200,
+    # 1. Sync new hosts in two passes (self-referencing FK personal_calendar_id)
+    cur.execute(
+        "SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name='lumacrawl_host' ORDER BY ordinal_position"
     )
-    print(f"  [OK] lumacrawl_host      +{n_hosts:,} new", flush=True)
+    host_cols = [r[0] for r in cur.fetchall()]
+    pc_idx = host_cols.index("personal_calendar_id") if "personal_calendar_id" in host_cols else None
+    host_col_list = ", ".join(f'"{c}"' for c in host_cols)
+    cur.execute(f'SELECT {host_col_list} FROM public.lumacrawl_host WHERE id > {max_host_id} AND id <= {snap_host_id} ORDER BY id')
+    n_hosts = 0
+    pc_links = []
+    while True:
+        rows = cur.fetchmany(200)
+        if not rows:
+            break
+        cleaned_rows = []
+        for row in rows:
+            r = list(row)
+            if pc_idx is not None and r[pc_idx] is not None:
+                pc_links.append((r[host_cols.index("id")], r[pc_idx]))
+                r[pc_idx] = None
+            cleaned_rows.append(tuple(r))
+        values_sql = ",".join("(" + ",".join(sql_literal(v) for v in row) + ")" for row in cleaned_rows)
+        neon.sql(f'INSERT INTO public.lumacrawl_host ({host_col_list}) VALUES {values_sql} ON CONFLICT DO NOTHING;')
+        n_hosts += len(rows)
+    for i in range(0, len(pc_links), 200):
+        chunk = pc_links[i : i + 200]
+        vals = ",".join(f"({int(hid)}, {int(pcid)})" for hid, pcid in chunk)
+        neon.sql(
+            f"UPDATE public.lumacrawl_host h SET personal_calendar_id = v.pcid "
+            f"FROM (VALUES {vals}) AS v(hid, pcid) "
+            f"WHERE h.id = v.hid AND EXISTS (SELECT 1 FROM public.lumacrawl_host p WHERE p.id = v.pcid);"
+        )
+    print(f"  [OK] lumacrawl_host      +{n_hosts:,} new ({len(pc_links)} personal_calendar links)", flush=True)
 
     # 2. Sync new OR updated events bounded to snapshot IDs
     ev_update_cols = [
