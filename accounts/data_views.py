@@ -3,14 +3,19 @@ from __future__ import annotations
 
 import csv
 import tempfile
-from datetime import date
+import time
+from datetime import date, timedelta
 
 from django.contrib import messages
 from django.core.paginator import Paginator
-from django.db.models import Q
+from django.db import connection
+from django.db.models import Case, FloatField, Q, Value, When
+from django.db.models.expressions import RawSQL
 from django.http import FileResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.utils.html import escape
+from django.utils.safestring import mark_safe
 from django.views.decorators.http import require_POST
 
 from accounts.permissions import can
@@ -38,6 +43,7 @@ def _has(action):
 
 @protected_view(permission=_has("browse_events_hosts"))
 def events(request):
+    t0 = time.perf_counter()
     queryset = _filtered_events(request)
     if request.GET.get("export") in {"csv", "xlsx"}:
         columns = _selected_columns(request)
@@ -45,8 +51,20 @@ def events(request):
             return _csv_response(queryset, columns)
         return _xlsx_response(queryset, columns)
 
+    query = request.GET.get("q", "").strip()
     paginator = Paginator(queryset.prefetch_related("event_hosts__host"), 50)
     page = paginator.get_page(request.GET.get("page"))
+
+    # Safely format <mark> highlighted snippets for PostgreSQL FTS results (XSS-safe)
+    if query and connection.vendor == "postgresql":
+        for ev in page.object_list:
+            raw_hl = getattr(ev, "raw_snippet", "") or ""
+            if raw_hl:
+                safe_html = escape(raw_hl).replace("__HL_S__", "<mark>").replace("__HL_E__", "</mark>")
+                ev.safe_snippet = mark_safe(safe_html)
+
+    elapsed_ms = int((time.perf_counter() - t0) * 1000)
+    sort_choice = request.GET.get("sort", "") or ("relevance" if query else "newest")
     params = request.GET.copy()
     params.pop("page", None)
     return render(request, "accounts/data/events.html", {
@@ -55,6 +73,9 @@ def events(request):
         "selected": _selected_columns(request),
         "all_columns": EVENT_COLUMNS.items(),
         "filters": request.GET,
+        "sort_choice": sort_choice,
+        "has_query": bool(query),
+        "elapsed_ms": elapsed_ms,
         "total": paginator.count,
         "export_query": params.urlencode(),
     })
@@ -64,37 +85,133 @@ def _filtered_events(request):
     queryset = Event.objects.all()
     if request.GET.get("include_out_of_scope") != "1":
         queryset = queryset.filter(is_out_of_scope=False)
-    query = request.GET.get("q", "").strip()
-    if query:
-        queryset = queryset.filter(
-            Q(name__icontains=query)
-            | Q(description__icontains=query)
-            | Q(city__icontains=query)
-            | Q(slug__icontains=query)
-        )
+
+    now = timezone.now()
+    when = request.GET.get("when", "").strip().lower()
+    if when == "upcoming":
+        queryset = queryset.filter(start_at__gte=now)
+    elif when == "past":
+        queryset = queryset.filter(start_at__lt=now)
+    elif when == "week":
+        queryset = queryset.filter(start_at__gte=now, start_at__lte=now + timedelta(days=7))
+    elif when == "month":
+        queryset = queryset.filter(start_at__gte=now, start_at__lte=now + timedelta(days=30))
+
     date_from = _parse_date(request.GET.get("date_from"))
     date_to = _parse_date(request.GET.get("date_to"))
     if date_from:
         queryset = queryset.filter(start_at__date__gte=date_from)
     if date_to:
         queryset = queryset.filter(start_at__date__lte=date_to)
+
     city = request.GET.get("city", "").strip()
     if city:
         queryset = queryset.filter(city__icontains=city)
+
+    country = request.GET.get("country", "").strip().upper()
+    if country:
+        queryset = queryset.filter(country__iexact=country)
+
     category = request.GET.get("category", "").strip()
     if category:
         queryset = queryset.filter(categories__icontains=category)
+
     host_id = request.GET.get("host", "").strip()
     if host_id.isdigit():
         queryset = queryset.filter(event_hosts__host_id=int(host_id)).distinct()
+
     price = request.GET.get("price", "")
     if price == "free":
         queryset = queryset.filter(is_free=True)
     elif price == "paid":
         queryset = queryset.filter(is_free=False)
+
+    desc_filter = request.GET.get("desc", "").strip().lower()
+    if desc_filter == "yes":
+        queryset = queryset.exclude(description="")
+    elif desc_filter == "no":
+        queryset = queryset.filter(description="")
+
     via = request.GET.get("via", "")
     if via:
         queryset = queryset.filter(discovered_via=via)
+
+    query = request.GET.get("q", "").strip()
+    sort_choice = request.GET.get("sort", "").strip().lower() or ("relevance" if query else "newest")
+
+    if query:
+        if connection.vendor == "postgresql":
+            has_operators = ('"' in query) or any(t.startswith("-") and len(t) > 1 for t in query.split()) or (" OR " in query)
+            host_match_ids = (
+                EventHost.objects.filter(
+                    Q(host__name__icontains=query) | Q(host__slug__icontains=query)
+                )
+                .values_list("event_id", flat=True)
+            )
+            primary_qs = queryset.filter(
+                Q(id__in=RawSQL(
+                    "SELECT id FROM public.lumacrawl_event WHERE search_vector @@ websearch_to_tsquery('english', %s)",
+                    (query,),
+                ))
+                | Q(venue_name__icontains=query)
+                | Q(id__in=host_match_ids)
+            )
+            # Only fall back to trigram fuzzy matching if strict FTS/host search finds nothing
+            if not has_operators and not primary_qs.exists():
+                queryset = queryset.filter(
+                    Q(id__in=RawSQL(
+                        "SELECT id FROM public.lumacrawl_event WHERE similarity(COALESCE(name, ''), %s) >= 0.3",
+                        (query,),
+                    ))
+                    | Q(id__in=RawSQL(
+                        "SELECT id FROM public.lumacrawl_event WHERE similarity(COALESCE(city, ''), %s) >= 0.38",
+                        (query,),
+                    ))
+                )
+            else:
+                queryset = primary_qs
+
+            queryset = queryset.annotate(
+                search_score=RawSQL(
+                    "(ts_rank_cd(search_vector, websearch_to_tsquery('english', %s), 32) * 3.0 "
+                    "+ CASE WHEN lower(COALESCE(name, '')) LIKE lower(%s) THEN 2.0 ELSE 0.0 END "
+                    "+ similarity(COALESCE(name, ''), %s) * 1.5)",
+                    (query, f"%{query}%", query),
+                    output_field=FloatField(),
+                ),
+                raw_snippet=RawSQL(
+                    "CASE WHEN description != '' AND search_vector @@ websearch_to_tsquery('english', %s) "
+                    "THEN ts_headline('english', description, websearch_to_tsquery('english', %s), "
+                    "'StartSel=__HL_S__, StopSel=__HL_E__, MaxFragments=1, MaxWords=24, MinWords=8') "
+                    "ELSE '' END",
+                    (query, query),
+                ),
+            )
+        else:
+            # SQLite fallback: tokenized multi-word AND matching across key fields + hosts
+            tokens = [tok for tok in query.split() if tok]
+            for tok in tokens:
+                queryset = queryset.filter(
+                    Q(name__icontains=tok)
+                    | Q(description__icontains=tok)
+                    | Q(city__icontains=tok)
+                    | Q(venue_name__icontains=tok)
+                    | Q(slug__icontains=tok)
+                    | Q(country__icontains=tok)
+                    | Q(event_hosts__host__name__icontains=tok)
+                )
+            queryset = queryset.distinct().annotate(search_score=Value(1.0, output_field=FloatField()))
+
+    if sort_choice == "relevance" and query:
+        return queryset.order_by("-search_score", "-start_at", "id")
+    if sort_choice == "upcoming":
+        return queryset.annotate(
+            _is_past=Case(When(start_at__gte=now, then=Value(0)), default=Value(1))
+        ).order_by("_is_past", "start_at", "id")
+    if sort_choice == "oldest":
+        return queryset.order_by("start_at", "id")
+    if sort_choice == "title":
+        return queryset.order_by("name", "id")
     return queryset.order_by("-start_at", "id")
 
 

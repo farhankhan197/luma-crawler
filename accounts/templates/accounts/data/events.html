@@ -4,34 +4,43 @@
 {% block content %}
 <div style="display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.25rem;">
   <h1 style="margin-bottom: 0;">Events</h1>
-  <span class="badge">{{ total }} matching</span>
+  <span class="badge">{{ total }} matching{% if elapsed_ms is not None %} · {{ elapsed_ms }} ms{% endif %}</span>
 </div>
 
 <form method="get" class="card" aria-label="Event filters">
   <div class="filter-grid">
-    <div class="span-2">
-      <label for="event-q">Search</label>
-      <input id="event-q" name="q" value="{{ filters.q }}" placeholder="Name, description, city or slug">
+    <div style="grid-column: 1 / -1;">
+      <label for="event-q">Search events, descriptions, venues, cities, or hosts</label>
+      <input id="event-q" name="q" value="{{ filters.q }}" placeholder='Try: "ai hackathon" bengaluru -online  or  founder meetup OR demo day' autofocus>
+      <p class="search-hint">Ranked full-text + fuzzy typo matching · supports exact "phrases", OR, and -exclusions</p>
     </div>
     <div>
-      <label for="date-from">From</label>
-      <input id="date-from" type="date" name="date_from" value="{{ filters.date_from }}">
+      <label for="when">When</label>
+      <select id="when" name="when">
+        <option value="">Any time</option>
+        <option value="upcoming" {% if filters.when == "upcoming" %}selected{% endif %}>Upcoming</option>
+        <option value="week" {% if filters.when == "week" %}selected{% endif %}>Next 7 days</option>
+        <option value="month" {% if filters.when == "month" %}selected{% endif %}>Next 30 days</option>
+        <option value="past" {% if filters.when == "past" %}selected{% endif %}>Past</option>
+      </select>
     </div>
     <div>
-      <label for="date-to">To</label>
-      <input id="date-to" type="date" name="date_to" value="{{ filters.date_to }}">
+      <label for="sort">Sort by</label>
+      <select id="sort" name="sort">
+        {% if has_query %}<option value="relevance" {% if sort_choice == "relevance" %}selected{% endif %}>Relevance</option>{% endif %}
+        <option value="newest" {% if sort_choice == "newest" %}selected{% endif %}>Newest / Latest</option>
+        <option value="upcoming" {% if sort_choice == "upcoming" %}selected{% endif %}>Upcoming first</option>
+        <option value="oldest" {% if sort_choice == "oldest" %}selected{% endif %}>Oldest first</option>
+        <option value="title" {% if sort_choice == "title" %}selected{% endif %}>Title (A–Z)</option>
+      </select>
     </div>
     <div>
       <label for="city">City</label>
       <input id="city" name="city" value="{{ filters.city }}" placeholder="e.g. Bengaluru">
     </div>
     <div>
-      <label for="category">Category</label>
-      <input id="category" name="category" value="{{ filters.category }}" placeholder="e.g. AI">
-    </div>
-    <div>
-      <label for="host">Host ID</label>
-      <input id="host" name="host" value="{{ filters.host }}">
+      <label for="country">Country</label>
+      <input id="country" name="country" value="{{ filters.country }}" placeholder="e.g. IN">
     </div>
     <div>
       <label for="price">Price</label>
@@ -42,6 +51,26 @@
       </select>
     </div>
     <div>
+      <label for="desc">Description</label>
+      <select id="desc" name="desc">
+        <option value="">Any</option>
+        <option value="yes" {% if filters.desc == "yes" %}selected{% endif %}>Has description</option>
+        <option value="no" {% if filters.desc == "no" %}selected{% endif %}>Missing</option>
+      </select>
+    </div>
+    <div>
+      <label for="date-from">From</label>
+      <input id="date-from" type="date" name="date_from" value="{{ filters.date_from }}">
+    </div>
+    <div>
+      <label for="date-to">To</label>
+      <input id="date-to" type="date" name="date_to" value="{{ filters.date_to }}">
+    </div>
+    <div>
+      <label for="category">Category</label>
+      <input id="category" name="category" value="{{ filters.category }}" placeholder="e.g. AI">
+    </div>
+    <div>
       <label for="via">Found via</label>
       <select id="via" name="via">
         <option value="">Any route</option>
@@ -50,6 +79,10 @@
         <option value="discover" {% if filters.via == "discover" %}selected{% endif %}>Discover</option>
         <option value="manual" {% if filters.via == "manual" %}selected{% endif %}>Manual</option>
       </select>
+    </div>
+    <div>
+      <label for="host">Host ID</label>
+      <input id="host" name="host" value="{{ filters.host }}">
     </div>
   </div>
 
@@ -84,10 +117,11 @@
           <td>
             {% if event.url %}
               <a href="{{ event.url }}" target="_blank" rel="noopener noreferrer" style="font-weight: 500;">{{ event.name|default:"(unnamed)" }} <span style="opacity: 0.6; font-size: 0.78em;" aria-hidden="true">↗</span></a>
-              <div style="margin-top: 0.15rem; font-size: 0.75rem;"><a href="{% url 'accounts:event_detail' event.pk %}" style="color: var(--muted-fg); text-decoration: none;">Details</a></div>
+              <div style="margin-top: 0.15rem; font-size: 0.75rem;"><a href="{% url 'accounts:event_detail' event.pk %}" style="color: var(--muted-fg); text-decoration: none;">Details</a>{% if event.venue_name %} <span style="color: var(--muted-fg); opacity: 0.7;">· {{ event.venue_name|truncatechars:42 }}</span>{% endif %}</div>
             {% else %}
               <a href="{% url 'accounts:event_detail' event.pk %}" style="font-weight: 500;">{{ event.name|default:"(unnamed)" }}</a>
             {% endif %}
+            {% if event.safe_snippet %}<p class="search-snippet">{{ event.safe_snippet }}</p>{% endif %}
           </td>
         {% elif key == "start_at" %}
           <td>{{ event.start_at|date:"Y-m-d H:i"|default:"-" }}</td>

@@ -643,6 +643,30 @@
       font-family: var(--font-mono);
       font-size: 0.82rem;
     }
+    mark {
+      background: rgba(250, 204, 21, 0.22);
+      color: var(--fg);
+      padding: 0.05rem 0.2rem;
+      border-radius: 3px;
+    }
+    html:not(.dark) mark {
+      background: #fef08a;
+      color: #09090b;
+    }
+    .search-snippet {
+      margin: 0.28rem 0 0;
+      font-size: 0.77rem;
+      line-height: 1.4;
+      color: var(--muted-fg);
+      max-width: 38rem;
+    }
+    .search-hint {
+      margin: 0.3rem 0 0;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--muted-fg);
+      opacity: 0.85;
+    }
     pre {
       background: var(--muted);
       border: 1px solid var(--border);

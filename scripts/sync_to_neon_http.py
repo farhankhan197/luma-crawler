@@ -88,7 +88,7 @@ class NeonClient:
 
 def sync_table(cur, neon: NeonClient, table: str, where_sql: str, conflict_col: str, update_cols: list[str], batch_size: int = 200) -> int:
     cur.execute(
-        "SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name=%s ORDER BY ordinal_position",
+        "SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name=%s AND is_generated='NEVER' ORDER BY ordinal_position",
         (table,),
     )
     cols = [r[0] for r in cur.fetchall()]
