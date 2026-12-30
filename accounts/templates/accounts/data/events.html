@@ -88,11 +88,14 @@
 
   <details class="cols-toggle">
     <summary>Customize columns</summary>
-    <select id="columns" name="columns" multiple size="{{ all_columns|length }}">
+    <div style="display: flex; flex-wrap: wrap; gap: 0.65rem 1.25rem; margin-top: 0.6rem;">
       {% for key, label in all_columns %}
-        <option value="{{ key }}" {% if key in selected %}selected{% endif %}>{{ label }}</option>
+        <label style="display: inline-flex; align-items: center; gap: 0.35rem; margin: 0; font-weight: 400; font-size: 0.82rem; color: var(--fg); cursor: pointer;">
+          <input type="checkbox" name="columns" value="{{ key }}" {% if key in selected %}checked{% endif %} style="width: auto; margin: 0;">
+          <span>{{ label }}</span>
+        </label>
       {% endfor %}
-    </select>
+    </div>
   </details>
 
   <div class="filter-actions">

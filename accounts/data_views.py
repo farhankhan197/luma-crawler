@@ -225,10 +225,15 @@ def _parse_date(value):
 
 
 def _selected_columns(request):
-    raw = request.GET.get("columns", "")
-    if not raw:
+    raw_list = request.GET.getlist("columns")
+    if not raw_list:
         return DEFAULT_EVENT_COLUMNS
-    chosen = [name for name in raw.split(",") if name in EVENT_COLUMNS]
+    chosen = []
+    for item in raw_list:
+        for name in item.split(","):
+            name = name.strip()
+            if name in EVENT_COLUMNS and name not in chosen:
+                chosen.append(name)
     return chosen or DEFAULT_EVENT_COLUMNS
 
 
