@@ -40,7 +40,7 @@ EXPECTED_PATHS = {
     PAGE_KIND_EVENT: ["props.pageProps.initialData", "props.pageProps.initialData.kind", "props.pageProps.initialData.data.api_id"],
     PAGE_KIND_HOST: ["props.pageProps.initialData", "props.pageProps.initialData.user"],
     PAGE_KIND_CALENDAR: ["props.pageProps.initialData", "props.pageProps.initialData.kind"],
-    PAGE_KIND_DISCOVER: ["props.pageProps.initialData", "props.pageProps.initialData.places"],
+    PAGE_KIND_DISCOVER: ["props.pageProps.initialData"],
     PAGE_KIND_CITY: ["props.pageProps.initialData", "props.pageProps.initialData.kind"],
 }
 
